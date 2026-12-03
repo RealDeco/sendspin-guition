@@ -5,7 +5,7 @@
 
 # sendspin-guition
 
-Sendspin player firmware for Guition devices with Line Out. (and others)
+Sendspin player firmware for Guition devices with Line Out.
 
 (and other devices where you can easily ADD a Line Out)
 
