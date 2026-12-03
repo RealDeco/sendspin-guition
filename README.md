@@ -222,8 +222,7 @@ This is a display without mic or audio meant to be the controller for your Sends
 </a>
 
 <br><br>
-<img height="400"  src="https://github.com/user-attachments/assets/fbedb9ce-e207-4ee1-a43c-1b6a734ac505" />
-
+<img height="400" src="https://github.com/user-attachments/assets/fbedb9ce-e207-4ee1-a43c-1b6a734ac505" />
 
 </div>
 
@@ -236,6 +235,28 @@ With relays:
 [https://www.aliexpress.com/item/1005006302251538.html](https://www.aliexpress.com/item/1005006302251538.html)
 
 (the model with relays can be directly mounted in standard 86mm wall mounts like this one: https://www.aliexpress.com/item/1005006554991525.html, the model without needs 3d printed case) 
+
+---
+
+## Guition 5.0" (ESP32-S31-JC8048F550)
+
+Next generation S31 screen from Guition, on this display i use the USB port with a USB sound card to get audio out to the amplifier/active speakers and also for external mic for the VA, this works VERY well playing music at 24bit + very responsive VA. the internal audio uses es8389 which is not supported by esphome yet but it doesn't matter since we are using USB.
+
+here is list of cheap usb dongles i tried: https://github.com/RealDeco/SendspinZero/blob/main/configs/usb-audio-adapters.md
+
+<div align="center">
+<img height="300" alt="Screenshot 2026-11-27 at 20 41 42" src="https://github.com/user-attachments/assets/b2a78c94-c9a3-451f-a727-ed2b7f520561" />
+
+depending on which soundcard/dongle you have/buy you might need adaptors like these (USB-A to USB-C if your card has USB-A and mic/speaker splitter if the soundcard only have one TSSR jack)
+
+<img height="300" alt="29ef1944-2898-47f9-8b86-6f845c48a8b4" src="https://github.com/user-attachments/assets/264d234c-5933-4157-910e-4caf5fe10319" />
+
+
+</div>
+
+### Where to buy
+
+[https://www.aliexpress.com/item/1005013636756551.html](https://www.aliexpress.com/item/1005013636756551.html)
 
 ---
 
