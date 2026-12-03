@@ -14,6 +14,7 @@ substitutions:
   # HA-character, ha-girl, Hacker, Harley, Jarvis, Luffy, Mario, Max, Prime, Robochibi, Robocop, Robot, Robotgirl, Salem, Sarah, Shaun
 
   # USB audio card (speaker + mic); the card must support these formats exactly, or the log lists what it does
+  # see https://github.com/RealDeco/SendspinZero/blob/main/configs/usb-audio-adapters.md for different configurations
   usb_sample_rate: "48000"  # Speaker, Hz: 44100 or 48000 (the resamplers stop at 48000)
   usb_bits_per_sample: "24"  # Speaker, bits: 16 or 24
   usb_mic_sample_rate: "48000"  # Mic, Hz
@@ -60,6 +61,12 @@ substitutions:
   scene3_entity: "scene.red_night"
   scene4_entity: "scene.off"
 
+# Clawdmeter clock style: Claude usage from Home Assistant (usage in %, reset times as ISO timestamps)
+  claude_session_usage_entity: "sensor.claude_usage_thomas_pro_session_limit_usage"
+  claude_session_reset_entity: "sensor.claude_usage_thomas_pro_session_reset_time"
+  claude_week_usage_entity: "sensor.claude_usage_thomas_pro_week_usage"
+  claude_week_reset_entity: "sensor.claude_usage_thomas_pro_weekly_reset_time"
+
   imagewidth:  "480"
   imageheight: "480"
 
@@ -80,6 +87,7 @@ substitutions:
   clock_style_retro: "3"
   clock_style_mario: "4"
   clock_style_cyber: "5"
+  clock_style_clawd: "6"
   va_phase_idle: "0"
   va_phase_waiting_for_command: "1"
   va_phase_listening: "2"
@@ -87,12 +95,6 @@ substitutions:
   va_phase_replying: "4"
   va_phase_error: "5"
   va_phase_timer_ringing: "6"
-
-# Guition JC8048F550C_I_W_Y: 5" 800x480 RGB touch display, ESP32-S31 (16 MB flash, 16 MB octal PSRAM).
-# Ported from guition_4.3.yaml (same 800x480 layout). Audio is a USB card only (speaker + mic) via the
-# UAC2 component (https://github.com/chrisuthe/esphome-usb-audio-uac2): UAC 1.0 and 2.0 cards, and it fixes
-# the volume-change bug (esphome/esphome#23322). Plug the card into the High-Speed USB-C port; the
-# Full-Speed port is USB-Serial-JTAG (flashing and logs). The onboard ES8389 codec and mics are not used.
 
 # Replaces ESPHome's usb_audio and Espressif's usb_host_uac driver
 external_components:
@@ -112,8 +114,6 @@ esp32:
     log_level: INFO
     advanced:
       flash_chip: generic
-      # Runs code and constants from PSRAM, so flash writes (settings, OTA) don't pause the cache;
-      # a paused cache starves the RGB panel and the picture jumps
       execute_from_psram: true
       loop_task_stack_size: 12288
     sdkconfig_options:
@@ -157,6 +157,7 @@ esphome:
             if (opt == "Retro") return ${clock_style_retro};
             if (opt == "Mario") return ${clock_style_mario};
             if (opt == "Cyberclock") return ${clock_style_cyber};
+            if (opt == "Clawdmeter") return ${clock_style_clawd};
             return ${clock_style_digital};
       - lambda: 'id(timer_seconds_remaining).publish_state(0);'
 
@@ -257,6 +258,11 @@ interval:
           selected_option: !lambda 'return id(standby_frame_content).current_option().str();'
 
 globals:
+  - id: clawd_icon_built
+    type: bool
+    restore_value: no
+    initial_value: "false"
+
   - id: boot_sound_played
     type: bool
     restore_value: no
@@ -1264,6 +1270,7 @@ select:
       - Retro
       - Mario
       - Cyberclock
+      - Clawdmeter
     set_action:
       - script.execute:
           id: apply_clock_style
@@ -1273,6 +1280,7 @@ select:
             if (x == "Retro") return ${clock_style_retro};
             if (x == "Mario") return ${clock_style_mario};
             if (x == "Cyberclock") return ${clock_style_cyber};
+            if (x == "Clawdmeter") return ${clock_style_clawd};
             return ${clock_style_digital};
 
   - platform: template
@@ -1443,6 +1451,8 @@ select:
       - None
       - News Ticker
       - Family Photo
+      - Rooms
+      - Clawdmeter
     set_action:
       - if:
           condition:
@@ -1456,15 +1466,36 @@ select:
               lv_obj_clear_flag(id(now_playing_frame), LV_OBJ_FLAG_HIDDEN);
               lv_obj_clear_flag(id(news_ticker_block), LV_OBJ_FLAG_HIDDEN);
               lv_obj_add_flag(id(family_photo_block), LV_OBJ_FLAG_HIDDEN);
+              lv_obj_add_flag(id(frame_rooms_block), LV_OBJ_FLAG_HIDDEN);
+              lv_obj_add_flag(id(frame_clawd_block), LV_OBJ_FLAG_HIDDEN);
             } else if (content == "Family Photo") {
               lv_obj_clear_flag(id(now_playing_frame), LV_OBJ_FLAG_HIDDEN);
               lv_obj_add_flag(id(news_ticker_block), LV_OBJ_FLAG_HIDDEN);
+              lv_obj_add_flag(id(frame_rooms_block), LV_OBJ_FLAG_HIDDEN);
+              lv_obj_add_flag(id(frame_clawd_block), LV_OBJ_FLAG_HIDDEN);
               if (id(family_photo_image)->is_loaded()) {
                 lv_obj_clear_flag(id(family_photo_block), LV_OBJ_FLAG_HIDDEN);
+              }
+            } else if (content == "Rooms" || content == "Clawdmeter") {
+              if (id(timer_is_active)) {
+                lv_obj_clear_flag(id(now_playing_frame), LV_OBJ_FLAG_HIDDEN);
+              } else {
+                lv_obj_add_flag(id(now_playing_frame), LV_OBJ_FLAG_HIDDEN);
+              }
+              lv_obj_add_flag(id(news_ticker_block), LV_OBJ_FLAG_HIDDEN);
+              lv_obj_add_flag(id(family_photo_block), LV_OBJ_FLAG_HIDDEN);
+              if (content == "Rooms") {
+                lv_obj_clear_flag(id(frame_rooms_block), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_add_flag(id(frame_clawd_block), LV_OBJ_FLAG_HIDDEN);
+              } else {
+                lv_obj_add_flag(id(frame_rooms_block), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_clear_flag(id(frame_clawd_block), LV_OBJ_FLAG_HIDDEN);
               }
             } else {
               lv_obj_add_flag(id(news_ticker_block), LV_OBJ_FLAG_HIDDEN);
               lv_obj_add_flag(id(family_photo_block), LV_OBJ_FLAG_HIDDEN);
+              lv_obj_add_flag(id(frame_rooms_block), LV_OBJ_FLAG_HIDDEN);
+              lv_obj_add_flag(id(frame_clawd_block), LV_OBJ_FLAG_HIDDEN);
               if (content == "None" && !id(timer_is_active)) {
                 lv_obj_add_flag(id(now_playing_frame), LV_OBJ_FLAG_HIDDEN);
               } else {
@@ -1472,6 +1503,9 @@ select:
               }
             }
           }
+      - script.execute: rooms_grid_apply
+      - script.execute: clawd_build_icon
+      - script.execute: clawd_refresh
       - if:
           condition:
             lambda: 'return lv_obj_has_flag(id(now_playing_block), LV_OBJ_FLAG_HIDDEN) && x.str() == "Family Photo" && !id(family_photo_image)->is_loaded();'
@@ -2105,6 +2139,17 @@ sensor:
       name: "PSRAM Free Memory"
 
   - platform: homeassistant
+    id: claude_session_usage
+    entity_id: ${claude_session_usage_entity}
+    on_value:
+      - script.execute: clawd_refresh
+  - platform: homeassistant
+    id: claude_week_usage
+    entity_id: ${claude_week_usage_entity}
+    on_value:
+      - script.execute: clawd_refresh
+
+  - platform: homeassistant
     id: ha_weather_temperature
     entity_id: ${ha_weather_entity}
     attribute: temperature
@@ -2219,6 +2264,17 @@ text_sensor:
         case ${va_phase_timer_ringing}: return std::string("timer_ringing");
         default: return std::string("idle");
       }
+
+  - platform: homeassistant
+    id: claude_session_reset
+    entity_id: ${claude_session_reset_entity}
+    on_value:
+      - script.execute: clawd_refresh
+  - platform: homeassistant
+    id: claude_week_reset
+    entity_id: ${claude_week_reset_entity}
+    on_value:
+      - script.execute: clawd_refresh
 
   - platform: homeassistant
     id: ha_weather_condition
@@ -2394,6 +2450,13 @@ text_sensor:
             - lvgl.label.update:
                 id: rooms_clock_label
                 text: !lambda return x;
+      - if:
+          condition:
+            lambda: |-
+              return (!lv_obj_has_flag(id(standby_panel), LV_OBJ_FLAG_HIDDEN) && id(clock_style_mode) == ${clock_style_clawd})
+                  || !lv_obj_has_flag(id(frame_clawd_block), LV_OBJ_FLAG_HIDDEN);
+          then:
+            - script.execute: clawd_refresh
 
   - platform: template
     id: clock_date
@@ -2737,6 +2800,36 @@ font:
     size: 18
     glyphs: "ABCDEFGHIJKLMNOPQRSTUVWXYZ "
 
+  - file:
+      type: gfonts
+      family: Source Serif 4
+      weight: 400
+    id: font_clawd_time
+    size: 60
+    glyphs: "0123456789:- "
+
+  - file:
+      type: gfonts
+      family: Figtree
+      weight: 600
+    id: font_clawd_pct
+    size: 44
+    glyphs: "0123456789%-"
+
+  - file:
+      type: gfonts
+      family: Figtree
+      weight: 600
+    id: font_clawd_pct_big
+    size: 60
+    glyphs: "0123456789%-"
+
+  - file: https://raw.githubusercontent.com/RealDeco/sendspin-guition/main/fonts/materialdesignicons-webfont.ttf
+    id: font_mdi_rooms_big
+    size: 44
+    glyphs:
+      - "\U000F0004"
+
 script:
   - id: finish_va_reply
     mode: restart
@@ -2819,6 +2912,8 @@ script:
                 lv_obj_add_flag(id(va_status_block), LV_OBJ_FLAG_HIDDEN);
                 lv_obj_add_flag(id(news_ticker_block), LV_OBJ_FLAG_HIDDEN);
                 lv_obj_add_flag(id(family_photo_block), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_add_flag(id(frame_rooms_block), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_add_flag(id(frame_clawd_block), LV_OBJ_FLAG_HIDDEN);
             - script.execute:
                 id: set_ui_phase
                 phase: !lambda return id(ui_phase);
@@ -2838,6 +2933,8 @@ script:
                 lv_obj_add_flag(id(va_status_block), LV_OBJ_FLAG_HIDDEN);
                 lv_obj_add_flag(id(news_ticker_block), LV_OBJ_FLAG_HIDDEN);
                 lv_obj_add_flag(id(family_photo_block), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_add_flag(id(frame_rooms_block), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_add_flag(id(frame_clawd_block), LV_OBJ_FLAG_HIDDEN);
                 lv_obj_clear_flag(id(va_phase_image_widget), LV_OBJ_FLAG_HIDDEN);
                 lv_obj_clear_flag(id(now_playing_frame), LV_OBJ_FLAG_HIDDEN);
             - lvgl.page.show: home_page
@@ -2852,6 +2949,8 @@ script:
                 lv_obj_add_flag(id(va_status_block), LV_OBJ_FLAG_HIDDEN);
                 lv_obj_add_flag(id(news_ticker_block), LV_OBJ_FLAG_HIDDEN);
                 lv_obj_add_flag(id(family_photo_block), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_add_flag(id(frame_rooms_block), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_add_flag(id(frame_clawd_block), LV_OBJ_FLAG_HIDDEN);
                 lv_obj_clear_flag(id(va_phase_image_widget), LV_OBJ_FLAG_HIDDEN);
                 lv_obj_clear_flag(id(now_playing_frame), LV_OBJ_FLAG_HIDDEN);
             - lvgl.page.show: home_page
@@ -2866,6 +2965,8 @@ script:
                 lv_obj_add_flag(id(va_status_block), LV_OBJ_FLAG_HIDDEN);
                 lv_obj_add_flag(id(news_ticker_block), LV_OBJ_FLAG_HIDDEN);
                 lv_obj_add_flag(id(family_photo_block), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_add_flag(id(frame_rooms_block), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_add_flag(id(frame_clawd_block), LV_OBJ_FLAG_HIDDEN);
                 lv_obj_clear_flag(id(va_phase_image_widget), LV_OBJ_FLAG_HIDDEN);
                 lv_obj_clear_flag(id(now_playing_frame), LV_OBJ_FLAG_HIDDEN);
             - lvgl.page.show: home_page
@@ -2880,6 +2981,8 @@ script:
                 lv_obj_add_flag(id(va_status_block), LV_OBJ_FLAG_HIDDEN);
                 lv_obj_add_flag(id(news_ticker_block), LV_OBJ_FLAG_HIDDEN);
                 lv_obj_add_flag(id(family_photo_block), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_add_flag(id(frame_rooms_block), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_add_flag(id(frame_clawd_block), LV_OBJ_FLAG_HIDDEN);
                 lv_obj_clear_flag(id(va_phase_image_widget), LV_OBJ_FLAG_HIDDEN);
                 lv_obj_clear_flag(id(now_playing_frame), LV_OBJ_FLAG_HIDDEN);
             - lvgl.page.show: home_page
@@ -2900,6 +3003,8 @@ script:
                 lv_obj_add_flag(id(va_phase_image_widget), LV_OBJ_FLAG_HIDDEN);
                 lv_obj_add_flag(id(news_ticker_block), LV_OBJ_FLAG_HIDDEN);
                 lv_obj_add_flag(id(family_photo_block), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_add_flag(id(frame_rooms_block), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_add_flag(id(frame_clawd_block), LV_OBJ_FLAG_HIDDEN);
                 lv_obj_clear_flag(id(va_status_block), LV_OBJ_FLAG_HIDDEN);
                 lv_obj_clear_flag(id(now_playing_frame), LV_OBJ_FLAG_HIDDEN);
             - lvgl.page.show: home_page
@@ -2920,6 +3025,8 @@ script:
                 lv_obj_add_flag(id(va_phase_image_widget), LV_OBJ_FLAG_HIDDEN);
                 lv_obj_add_flag(id(news_ticker_block), LV_OBJ_FLAG_HIDDEN);
                 lv_obj_add_flag(id(family_photo_block), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_add_flag(id(frame_rooms_block), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_add_flag(id(frame_clawd_block), LV_OBJ_FLAG_HIDDEN);
                 lv_obj_clear_flag(id(va_status_block), LV_OBJ_FLAG_HIDDEN);
                 lv_obj_clear_flag(id(now_playing_frame), LV_OBJ_FLAG_HIDDEN);
             - lvgl.page.show: home_page
@@ -3177,7 +3284,9 @@ script:
           }
           lv_obj_t *room_boxes[] = {
             id(room1_box), id(room2_box), id(room3_box),
-            id(room4_box), id(room5_box), id(room6_box)
+            id(room4_box), id(room5_box), id(room6_box),
+            id(frame_room1_box), id(frame_room2_box), id(frame_room3_box),
+            id(frame_room4_box), id(frame_room5_box), id(frame_room6_box)
           };
           for (auto *box : room_boxes) {
             lv_obj_set_style_border_color(box, accent, 0);
@@ -3212,6 +3321,7 @@ script:
     then:
       - lambda: |-
           id(clock_style_mode) = style_mode;
+          lv_obj_add_flag(id(clawd_block), LV_OBJ_FLAG_HIDDEN);
       - if:
           condition:
             lambda: 'return style_mode == ${clock_style_analog};'
@@ -3399,6 +3509,164 @@ script:
                                     - component.update: clock_date
                               - component.update: weather_temp_big
                               - component.update: weather_line
+      # Clawdmeter: runs after the chain above (which ends in the digital branch for this style)
+      - if:
+          condition:
+            lambda: 'return style_mode == ${clock_style_clawd};'
+          then:
+            - script.execute: clawd_build_icon
+            - lambda: |-
+                lv_obj_add_flag(id(clock_label), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_add_flag(id(clock_ampm_label), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_add_flag(id(date_label), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_add_flag(id(weather_header), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_add_flag(id(weather_label), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_add_flag(id(analog_weather_icon), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_add_flag(id(analog_weather_temp), LV_OBJ_FLAG_HIDDEN);
+                if (id(analog_clock_canvas_widget) != nullptr) {
+                  lv_obj_add_flag(id(analog_clock_canvas_widget), LV_OBJ_FLAG_HIDDEN);
+                }
+                lv_obj_add_flag(id(rooms_clock_label), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_add_flag(id(rooms_date_label), LV_OBJ_FLAG_HIDDEN);
+                for (auto box : {id(room1_box), id(room2_box), id(room3_box), id(room4_box), id(room5_box), id(room6_box)}) {
+                  lv_obj_add_flag(box, LV_OBJ_FLAG_HIDDEN);
+                }
+                lv_obj_add_flag(id(cyber_time_label), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_add_flag(id(cyber_weekday_label), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_add_flag(id(cyber_rule), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_add_flag(id(cyber_date_label), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_clear_flag(id(clawd_block), LV_OBJ_FLAG_HIDDEN);
+            - script.execute: clawd_refresh
+
+  # Pixel Clawd for the Clawdmeter clock, built once from rectangles (own drawing, 12x8 cells)
+  - id: clawd_build_icon
+    then:
+      - lambda: |-
+          if (id(clawd_icon_built)) return;
+          id(clawd_icon_built) = true;
+          static const char *const rows[] = {
+            "..XXXXXXXX..",
+            "..X.XXXX.X..",
+            "..X.XXXX.X..",
+            "XXXXXXXXXXXX",
+            "XXXXXXXXXXXX",
+            "..XXXXXXXX..",
+            "..X.X..X.X..",
+            "..X.X..X.X..",
+          };
+          const std::pair<lv_obj_t *, int> targets[] = {{id(clawd_icon), 5}, {id(frame_clawd_icon), 10}};
+          for (const auto &[parent, cell] : targets) {
+          for (int r = 0; r < 8; r++) {
+            int c = 0;
+            while (c < 12) {
+              if (rows[r][c] != 'X') { c++; continue; }
+              int start = c;
+              while (c < 12 && rows[r][c] == 'X') c++;
+              lv_obj_t *px = lv_obj_create(parent);
+              lv_obj_remove_style_all(px);
+              lv_obj_set_pos(px, start * cell, r * cell);
+              lv_obj_set_size(px, (c - start) * cell, cell);
+              lv_obj_set_style_bg_color(px, lv_color_hex(0xD97757), 0);
+              lv_obj_set_style_bg_opa(px, LV_OPA_COVER, 0);
+              lv_obj_remove_flag(px, LV_OBJ_FLAG_CLICKABLE);
+            }
+          }
+          }
+
+  # Clawdmeter clock: time, usage %, bars and "Resets in" countdowns (texts only change when needed)
+  - id: clawd_refresh
+    then:
+      - lambda: |-
+          const bool show_clock = id(clock_style_mode) == ${clock_style_clawd};
+          const bool show_frame = !lv_obj_has_flag(id(frame_clawd_block), LV_OBJ_FLAG_HIDDEN);
+          if (!show_clock && !show_frame) return;
+          auto set_text = [](lv_obj_t *label, const char *text) {
+            if (strcmp(lv_label_get_text(label), text) != 0) lv_label_set_text(label, text);
+          };
+          auto t = id(homeassistant_time).now();
+          char buf[32];
+          if (t.is_valid()) {
+            int h = t.hour;
+            if (id(clock_12h_format).state) {
+              h %= 12;
+              if (h == 0) h = 12;
+              snprintf(buf, sizeof(buf), "%d:%02d", h, t.minute);
+            } else {
+              snprintf(buf, sizeof(buf), "%02d:%02d", h, t.minute);
+            }
+          } else {
+            snprintf(buf, sizeof(buf), "--:--");
+          }
+          if (show_clock) set_text(id(clawd_time_label), buf);
+
+          // "2026-11-29T14:50:00+00:00" (optional fraction, Z or +-hh:mm) -> Unix time
+          auto parse_iso = [](const std::string &s, int64_t &out) -> bool {
+            int y, mo, d, hh, mi, ss;
+            if (sscanf(s.c_str(), "%d-%d-%dT%d:%d:%d", &y, &mo, &d, &hh, &mi, &ss) != 6) return false;
+            int offset = 0;
+            size_t p = s.find_first_of("+-Z", 19);
+            if (p != std::string::npos && s[p] != 'Z') {
+              int oh = 0, om = 0;
+              if (sscanf(s.c_str() + p + 1, "%d:%d", &oh, &om) >= 1) {
+                offset = oh * 3600 + om * 60;
+                if (s[p] == '-') offset = -offset;
+              }
+            }
+            y -= mo <= 2;
+            const int era = (y >= 0 ? y : y - 399) / 400;
+            const int yoe = y - era * 400;
+            const int doy = (153 * (mo + (mo > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+            const int doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+            const int64_t days = (int64_t) era * 146097 + doe - 719468;
+            out = days * 86400 + hh * 3600 + mi * 60 + ss - offset;
+            return true;
+          };
+
+          auto update_card = [&](lv_obj_t *pct, lv_obj_t *bar, lv_obj_t *reset, float usage, const std::string &reset_at) {
+            if (std::isnan(usage)) {
+              set_text(pct, "--%");
+              if (lv_bar_get_value(bar) != 0) lv_bar_set_value(bar, 0, LV_ANIM_OFF);
+            } else {
+              int v = (int) lroundf(usage);
+              snprintf(buf, sizeof(buf), "%d%%", v);
+              set_text(pct, buf);
+              v = v < 0 ? 0 : (v > 100 ? 100 : v);
+              if (lv_bar_get_value(bar) != v) lv_bar_set_value(bar, v, LV_ANIM_OFF);
+              lv_color_t color = lv_color_hex(v < 50 ? 0x7DB46C : (v < 80 ? 0xD97757 : 0xE5484D));
+              if (!lv_color_eq(lv_obj_get_style_bg_color(bar, LV_PART_INDICATOR), color)) {
+                lv_obj_set_style_bg_color(bar, color, LV_PART_INDICATOR);
+              }
+            }
+            int64_t reset_ts;
+            if (!t.is_valid() || !parse_iso(reset_at, reset_ts)) {
+              set_text(reset, "Resets in -");
+              return;
+            }
+            const int64_t left = reset_ts - (int64_t) t.timestamp;
+            if (left <= 0) {
+              set_text(reset, "Resetting...");
+              return;
+            }
+            const long mins = (long) ((left + 59) / 60);
+            const long dd = mins / 1440, hh = (mins % 1440) / 60, mm = mins % 60;
+            if (dd > 0) snprintf(buf, sizeof(buf), "Resets in %ldd %ldh", dd, hh);
+            else if (hh > 0) snprintf(buf, sizeof(buf), "Resets in %ldh %ldm", hh, mm);
+            else snprintf(buf, sizeof(buf), "Resets in %ldm", mm);
+            set_text(reset, buf);
+          };
+
+          if (show_clock) {
+            update_card(id(clawd_session_pct), id(clawd_session_bar), id(clawd_session_reset),
+                        id(claude_session_usage).state, id(claude_session_reset).state);
+            update_card(id(clawd_week_pct), id(clawd_week_bar), id(clawd_week_reset),
+                        id(claude_week_usage).state, id(claude_week_reset).state);
+          }
+          if (show_frame) {
+            update_card(id(frame_clawd_session_pct), id(frame_clawd_session_bar), id(frame_clawd_session_reset),
+                        id(claude_session_usage).state, id(claude_session_reset).state);
+            update_card(id(frame_clawd_week_pct), id(frame_clawd_week_bar), id(frame_clawd_week_reset),
+                        id(claude_week_usage).state, id(claude_week_reset).state);
+          }
 
   - id: rooms_grid_apply
     then:
@@ -3418,11 +3686,17 @@ script:
             }
           };
           apply_box(id(room1_box), id(room1_icon), lv_color_hex(0x4FC3F7), id(room1_light).state, id(room1_presence).state);
+          apply_box(id(frame_room1_box), id(frame_room1_icon), lv_color_hex(0x4FC3F7), id(room1_light).state, id(room1_presence).state);
           apply_box(id(room2_box), id(room2_icon), lv_color_hex(0xE53935), id(room2_light).state, id(room2_presence).state);
+          apply_box(id(frame_room2_box), id(frame_room2_icon), lv_color_hex(0xE53935), id(room2_light).state, id(room2_presence).state);
           apply_box(id(room3_box), id(room3_icon), lv_color_hex(0xFDD835), id(room3_light).state, id(room3_presence).state);
+          apply_box(id(frame_room3_box), id(frame_room3_icon), lv_color_hex(0xFDD835), id(room3_light).state, id(room3_presence).state);
           apply_box(id(room4_box), id(room4_icon), lv_color_hex(0xBA68C8), id(room4_light).state, id(room4_presence).state);
+          apply_box(id(frame_room4_box), id(frame_room4_icon), lv_color_hex(0xBA68C8), id(room4_light).state, id(room4_presence).state);
           apply_box(id(room5_box), id(room5_icon), lv_color_hex(0x1A237E), id(room5_light).state, id(room5_presence).state);
+          apply_box(id(frame_room5_box), id(frame_room5_icon), lv_color_hex(0x1A237E), id(room5_light).state, id(room5_presence).state);
           apply_box(id(room6_box), id(room6_icon), lv_color_hex(0x81C784), id(room6_light).state, id(room6_presence).state);
+          apply_box(id(frame_room6_box), id(frame_room6_icon), lv_color_hex(0x81C784), id(room6_light).state, id(room6_presence).state);
 
   - id: analog_clock_redraw
     mode: restart
@@ -4287,6 +4561,8 @@ script:
                       lv_obj_clear_flag(id(now_playing_frame), LV_OBJ_FLAG_HIDDEN);
                       lv_obj_add_flag(id(news_ticker_block), LV_OBJ_FLAG_HIDDEN);
                       lv_obj_add_flag(id(family_photo_block), LV_OBJ_FLAG_HIDDEN);
+                      lv_obj_add_flag(id(frame_rooms_block), LV_OBJ_FLAG_HIDDEN);
+                      lv_obj_add_flag(id(frame_clawd_block), LV_OBJ_FLAG_HIDDEN);
                       if (id(va_phase) == ${va_phase_idle}) {
                         lv_obj_clear_flag(id(now_playing_block), LV_OBJ_FLAG_HIDDEN);
                       }
@@ -4312,6 +4588,8 @@ script:
                       lv_obj_clear_flag(id(now_playing_frame), LV_OBJ_FLAG_HIDDEN);
                       lv_obj_add_flag(id(news_ticker_block), LV_OBJ_FLAG_HIDDEN);
                       lv_obj_add_flag(id(family_photo_block), LV_OBJ_FLAG_HIDDEN);
+                      lv_obj_add_flag(id(frame_rooms_block), LV_OBJ_FLAG_HIDDEN);
+                      lv_obj_add_flag(id(frame_clawd_block), LV_OBJ_FLAG_HIDDEN);
                       if (id(va_phase) == ${va_phase_idle}) {
                         lv_obj_clear_flag(id(now_playing_block), LV_OBJ_FLAG_HIDDEN);
                       }
@@ -4341,6 +4619,8 @@ script:
                       lv_obj_clear_flag(id(now_playing_frame), LV_OBJ_FLAG_HIDDEN);
                       lv_obj_add_flag(id(news_ticker_block), LV_OBJ_FLAG_HIDDEN);
                       lv_obj_add_flag(id(family_photo_block), LV_OBJ_FLAG_HIDDEN);
+                      lv_obj_add_flag(id(frame_rooms_block), LV_OBJ_FLAG_HIDDEN);
+                      lv_obj_add_flag(id(frame_clawd_block), LV_OBJ_FLAG_HIDDEN);
                       if (id(va_phase) == ${va_phase_idle}) {
                         lv_obj_clear_flag(id(now_playing_block), LV_OBJ_FLAG_HIDDEN);
                       }
@@ -4421,13 +4701,25 @@ script:
           id: pulldown1_button_label
           text: !lambda return id(pulldown1_label).state;
       - lvgl.label.update:
+          id: frame_light1_label
+          text: !lambda return id(pulldown1_label).state;
+      - lvgl.label.update:
           id: pulldown2_button_label
+          text: !lambda return id(pulldown2_label).state;
+      - lvgl.label.update:
+          id: frame_light2_label
           text: !lambda return id(pulldown2_label).state;
       - lvgl.label.update:
           id: pulldown3_button_label
           text: !lambda return id(pulldown3_label).state;
       - lvgl.label.update:
+          id: frame_light3_label
+          text: !lambda return id(pulldown3_label).state;
+      - lvgl.label.update:
           id: pulldown4_button_label
+          text: !lambda return id(pulldown4_label).state;
+      - lvgl.label.update:
+          id: frame_light4_label
           text: !lambda return id(pulldown4_label).state;
       - lvgl.label.update:
           id: pulldown5_button_label
@@ -4514,6 +4806,10 @@ script:
           apply_button(id(pulldown2_button), id(pulldown2_button_label), id(pulldown2_state).state);
           apply_button(id(pulldown3_button), id(pulldown3_button_label), id(pulldown3_state).state);
           apply_button(id(pulldown4_button), id(pulldown4_button_label), id(pulldown4_state).state);
+          apply_button(id(frame_light1_button), id(frame_light1_label), id(pulldown1_state).state);
+          apply_button(id(frame_light2_button), id(frame_light2_label), id(pulldown2_state).state);
+          apply_button(id(frame_light3_button), id(frame_light3_label), id(pulldown3_state).state);
+          apply_button(id(frame_light4_button), id(frame_light4_label), id(pulldown4_state).state);
           apply_button(id(pulldown5_button), id(pulldown5_button_label), id(pulldown5_state).state);
           apply_button(id(pulldown6_button), id(pulldown6_button_label), id(pulldown6_state).state);
           apply_button(id(pulldown7_button), id(pulldown7_button_label), id(pulldown7_state).state);
@@ -5289,21 +5585,45 @@ script:
             lv_obj_clear_flag(id(now_playing_frame), LV_OBJ_FLAG_HIDDEN);
             lv_obj_clear_flag(id(news_ticker_block), LV_OBJ_FLAG_HIDDEN);
             lv_obj_add_flag(id(family_photo_block), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(id(frame_rooms_block), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(id(frame_clawd_block), LV_OBJ_FLAG_HIDDEN);
           } else if (content == "Family Photo") {
             lv_obj_clear_flag(id(now_playing_frame), LV_OBJ_FLAG_HIDDEN);
             lv_obj_add_flag(id(news_ticker_block), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(id(frame_rooms_block), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(id(frame_clawd_block), LV_OBJ_FLAG_HIDDEN);
             if (id(family_photo_image)->is_loaded()) {
               lv_obj_clear_flag(id(family_photo_block), LV_OBJ_FLAG_HIDDEN);
+            }
+          } else if (content == "Rooms" || content == "Clawdmeter") {
+            if (id(timer_is_active)) {
+              lv_obj_clear_flag(id(now_playing_frame), LV_OBJ_FLAG_HIDDEN);
+            } else {
+              lv_obj_add_flag(id(now_playing_frame), LV_OBJ_FLAG_HIDDEN);
+            }
+            lv_obj_add_flag(id(news_ticker_block), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(id(family_photo_block), LV_OBJ_FLAG_HIDDEN);
+            if (content == "Rooms") {
+              lv_obj_clear_flag(id(frame_rooms_block), LV_OBJ_FLAG_HIDDEN);
+              lv_obj_add_flag(id(frame_clawd_block), LV_OBJ_FLAG_HIDDEN);
+            } else {
+              lv_obj_add_flag(id(frame_rooms_block), LV_OBJ_FLAG_HIDDEN);
+              lv_obj_clear_flag(id(frame_clawd_block), LV_OBJ_FLAG_HIDDEN);
             }
           } else {
             lv_obj_add_flag(id(news_ticker_block), LV_OBJ_FLAG_HIDDEN);
             lv_obj_add_flag(id(family_photo_block), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(id(frame_rooms_block), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(id(frame_clawd_block), LV_OBJ_FLAG_HIDDEN);
             if (content == "None" && !id(timer_is_active)) {
               lv_obj_add_flag(id(now_playing_frame), LV_OBJ_FLAG_HIDDEN);
             } else {
               lv_obj_clear_flag(id(now_playing_frame), LV_OBJ_FLAG_HIDDEN);
             }
           }
+      - script.execute: rooms_grid_apply
+      - script.execute: clawd_build_icon
+      - script.execute: clawd_refresh
       - script.execute:
           id: refresh_news_ticker_if_stale
           selected_option: !lambda 'return id(standby_frame_content).current_option().str();'
@@ -6226,6 +6546,11 @@ touchscreen:
               return;
             }
 
+            // A tap on the light buttons in the "Rooms" frame belongs to the buttons only (screen y = 479 - touch_start_x)
+            if (!lv_obj_has_flag(id(frame_rooms_block), LV_OBJ_FLAG_HIDDEN) && id(touch_start_y) < ${imagewidth} && (479 - id(touch_start_x)) >= 346) {
+              return;
+            }
+
             if (elapsed <= 700 && abs_x <= tap_max_dist && abs_y <= tap_max_dist && id(ui_phase) != ${ui_phase_pulldown} && id(ui_phase) != ${ui_phase_pullup} && id(ui_phase) != ${ui_phase_player_controls}) {
               const bool just_waking = id(standby_screen_timeout_enabled).state && id(touch_started_while_dimmed);
               if (!just_waking) {
@@ -6600,6 +6925,449 @@ lvgl:
                         antialias: false
                         clickable: false
 
+              # Standby frame content "Rooms": the Rooms clock's floor plan, scaled 1.7x (no clock/date)
+              - obj:
+                  id: frame_rooms_block
+                  align: TOP_MID
+                  width: ${imagewidth}
+                  height: ${imageheight}
+                  bg_opa: TRANSP
+                  border_opa: TRANSP
+                  radius: 24
+                  clip_corner: true
+                  pad_all: 0
+                  scrollable: false
+                  clickable: false
+                  hidden: true
+                  widgets:
+                    - obj:
+                        id: frame_room1_box
+                        align: TOP_LEFT
+                        x: 30
+                        y: 36
+                        width: 162
+                        height: 145
+                        radius: 16
+                        border_width: 5
+                        border_color: 0xFFFF00
+                        bg_opa: TRANSP
+                        pad_all: 0
+                        scrollable: false
+                        clickable: false
+                        widgets:
+                          - label:
+                              id: frame_room1_icon
+                              align: CENTER
+                              text: "\U000F0004"
+                              text_color: 0xFFFFFF
+                              text_font: font_mdi_rooms_big
+                              hidden: true
+
+                    - obj:
+                        id: frame_room2_box
+                        align: TOP_LEFT
+                        x: 30
+                        y: 189
+                        width: 162
+                        height: 145
+                        radius: 16
+                        border_width: 5
+                        border_color: 0xFFFF00
+                        bg_opa: TRANSP
+                        pad_all: 0
+                        scrollable: false
+                        clickable: false
+                        widgets:
+                          - label:
+                              id: frame_room2_icon
+                              align: CENTER
+                              text: "\U000F0004"
+                              text_color: 0xFFFFFF
+                              text_font: font_mdi_rooms_big
+                              hidden: true
+
+                    - obj:
+                        id: frame_room3_box
+                        align: TOP_LEFT
+                        x: 202
+                        y: 36
+                        width: 94
+                        height: 298
+                        radius: 16
+                        border_width: 5
+                        border_color: 0xFFFF00
+                        bg_opa: TRANSP
+                        pad_all: 0
+                        scrollable: false
+                        clickable: false
+                        widgets:
+                          - label:
+                              id: frame_room3_icon
+                              align: CENTER
+                              text: "\U000F0004"
+                              text_color: 0xFFFFFF
+                              text_font: font_mdi_rooms_big
+                              hidden: true
+
+                    - obj:
+                        id: frame_room4_box
+                        align: TOP_LEFT
+                        x: 305
+                        y: 36
+                        width: 145
+                        height: 94
+                        radius: 16
+                        border_width: 5
+                        border_color: 0xFFFF00
+                        bg_opa: TRANSP
+                        pad_all: 0
+                        scrollable: false
+                        clickable: false
+                        widgets:
+                          - label:
+                              id: frame_room4_icon
+                              align: CENTER
+                              text: "\U000F0004"
+                              text_color: 0xFFFFFF
+                              text_font: font_mdi_rooms_big
+                              hidden: true
+
+                    - obj:
+                        id: frame_room5_box
+                        align: TOP_LEFT
+                        x: 305
+                        y: 138
+                        width: 145
+                        height: 94
+                        radius: 16
+                        border_width: 5
+                        border_color: 0xFFFF00
+                        bg_opa: TRANSP
+                        pad_all: 0
+                        scrollable: false
+                        clickable: false
+                        widgets:
+                          - label:
+                              id: frame_room5_icon
+                              align: CENTER
+                              text: "\U000F0004"
+                              text_color: 0xFFFFFF
+                              text_font: font_mdi_rooms_big
+                              hidden: true
+
+                    - obj:
+                        id: frame_room6_box
+                        align: TOP_LEFT
+                        x: 305
+                        y: 240
+                        width: 145
+                        height: 94
+                        radius: 16
+                        border_width: 5
+                        border_color: 0xFFFF00
+                        bg_opa: TRANSP
+                        pad_all: 0
+                        scrollable: false
+                        clickable: false
+                        widgets:
+                          - label:
+                              id: frame_room6_icon
+                              align: CENTER
+                              text: "\U000F0004"
+                              text_color: 0xFFFFFF
+                              text_font: font_mdi_rooms_big
+                              hidden: true
+
+                    # Light buttons below the floor plan: the pull-down's Light 1-4 (same names and states)
+                    - button:
+                        id: frame_light1_button
+                        align: TOP_LEFT
+                        x: 30
+                        y: 354
+                        width: 96
+                        height: 90
+                        radius: 16
+                        bg_opa: TRANSP
+                        border_color: 0xFFFF00
+                        border_width: 4
+                        on_click:
+                          - if:
+                              condition:
+                                lambda: 'return !id(touch_swipe_detected);'
+                              then:
+                                - homeassistant.action:
+                                    action: homeassistant.toggle
+                                    data:
+                                      entity_id: ${pulldown1_entity}
+                        widgets:
+                          - label:
+                              id: frame_light1_label
+                              align: CENTER
+                              width: 86
+                              text: "Light 1"
+                              text_color: 0xFFFFFF
+                              text_font: font_playlist
+                              text_align: CENTER
+                              long_mode: WRAP
+
+                    - button:
+                        id: frame_light2_button
+                        align: TOP_LEFT
+                        x: 138
+                        y: 354
+                        width: 96
+                        height: 90
+                        radius: 16
+                        bg_opa: TRANSP
+                        border_color: 0xFFFF00
+                        border_width: 4
+                        on_click:
+                          - if:
+                              condition:
+                                lambda: 'return !id(touch_swipe_detected);'
+                              then:
+                                - homeassistant.action:
+                                    action: homeassistant.toggle
+                                    data:
+                                      entity_id: ${pulldown2_entity}
+                        widgets:
+                          - label:
+                              id: frame_light2_label
+                              align: CENTER
+                              width: 86
+                              text: "Light 2"
+                              text_color: 0xFFFFFF
+                              text_font: font_playlist
+                              text_align: CENTER
+                              long_mode: WRAP
+
+                    - button:
+                        id: frame_light3_button
+                        align: TOP_LEFT
+                        x: 246
+                        y: 354
+                        width: 96
+                        height: 90
+                        radius: 16
+                        bg_opa: TRANSP
+                        border_color: 0xFFFF00
+                        border_width: 4
+                        on_click:
+                          - if:
+                              condition:
+                                lambda: 'return !id(touch_swipe_detected);'
+                              then:
+                                - homeassistant.action:
+                                    action: homeassistant.toggle
+                                    data:
+                                      entity_id: ${pulldown3_entity}
+                        widgets:
+                          - label:
+                              id: frame_light3_label
+                              align: CENTER
+                              width: 86
+                              text: "Light 3"
+                              text_color: 0xFFFFFF
+                              text_font: font_playlist
+                              text_align: CENTER
+                              long_mode: WRAP
+
+                    - button:
+                        id: frame_light4_button
+                        align: TOP_LEFT
+                        x: 354
+                        y: 354
+                        width: 96
+                        height: 90
+                        radius: 16
+                        bg_opa: TRANSP
+                        border_color: 0xFFFF00
+                        border_width: 4
+                        on_click:
+                          - if:
+                              condition:
+                                lambda: 'return !id(touch_swipe_detected);'
+                              then:
+                                - homeassistant.action:
+                                    action: homeassistant.toggle
+                                    data:
+                                      entity_id: ${pulldown4_entity}
+                        widgets:
+                          - label:
+                              id: frame_light4_label
+                              align: CENTER
+                              width: 86
+                              text: "Light 4"
+                              text_color: 0xFFFFFF
+                              text_font: font_playlist
+                              text_align: CENTER
+                              long_mode: WRAP
+
+              # Standby frame content "Clawdmeter": big Clawd + Session/Weekly cards (no clock)
+              - obj:
+                  id: frame_clawd_block
+                  align: TOP_MID
+                  width: ${imagewidth}
+                  height: ${imageheight}
+                  bg_opa: TRANSP
+                  border_opa: TRANSP
+                  radius: 24
+                  clip_corner: true
+                  pad_all: 0
+                  scrollable: false
+                  clickable: false
+                  hidden: true
+                  widgets:
+                    - obj:
+                        id: frame_clawd_icon
+                        align: TOP_MID
+                        y: 24
+                        width: 120
+                        height: 80
+                        bg_opa: TRANSP
+                        border_opa: TRANSP
+                        pad_all: 0
+                        scrollable: false
+                        clickable: false
+
+                    - obj:
+                        id: frame_clawd_session_card
+                        align: TOP_MID
+                        y: 124
+                        width: 420
+                        height: 156
+                        radius: 20
+                        bg_color: 0x262624
+                        bg_opa: COVER
+                        border_opa: TRANSP
+                        pad_all: 0
+                        scrollable: false
+                        clickable: false
+                        widgets:
+                          - label:
+                              id: frame_clawd_session_pct
+                              align: TOP_LEFT
+                              x: 22
+                              y: 8
+                              text: "--%"
+                              text_color: 0xFFFFFF
+                              text_font: font_clawd_pct_big
+
+                          - obj:
+                              align: TOP_RIGHT
+                              x: -20
+                              y: 22
+                              width: 124
+                              height: 40
+                              radius: 20
+                              bg_color: 0x3A3A38
+                              bg_opa: COVER
+                              border_opa: TRANSP
+                              pad_all: 0
+                              scrollable: false
+                              clickable: false
+                              widgets:
+                                - label:
+                                    align: CENTER
+                                    text: "Session"
+                                    text_color: 0xE8E6DC
+                                    text_font: font_display
+
+                          - bar:
+                              id: frame_clawd_session_bar
+                              align: TOP_MID
+                              y: 86
+                              width: 376
+                              height: 16
+                              min_value: 0
+                              max_value: 100
+                              value: 0
+                              radius: 8
+                              bg_color: 0x3A3A38
+                              bg_opa: COVER
+                              indicator:
+                                radius: 8
+                                bg_color: 0x7DB46C
+                                bg_opa: COVER
+
+                          - label:
+                              id: frame_clawd_session_reset
+                              align: TOP_LEFT
+                              x: 22
+                              y: 112
+                              text: "Resets in -"
+                              text_color: 0xB0AEA5
+                              text_font: font_date
+
+                    - obj:
+                        id: frame_clawd_week_card
+                        align: TOP_MID
+                        y: 296
+                        width: 420
+                        height: 156
+                        radius: 20
+                        bg_color: 0x262624
+                        bg_opa: COVER
+                        border_opa: TRANSP
+                        pad_all: 0
+                        scrollable: false
+                        clickable: false
+                        widgets:
+                          - label:
+                              id: frame_clawd_week_pct
+                              align: TOP_LEFT
+                              x: 22
+                              y: 8
+                              text: "--%"
+                              text_color: 0xFFFFFF
+                              text_font: font_clawd_pct_big
+
+                          - obj:
+                              align: TOP_RIGHT
+                              x: -20
+                              y: 22
+                              width: 124
+                              height: 40
+                              radius: 20
+                              bg_color: 0x3A3A38
+                              bg_opa: COVER
+                              border_opa: TRANSP
+                              pad_all: 0
+                              scrollable: false
+                              clickable: false
+                              widgets:
+                                - label:
+                                    align: CENTER
+                                    text: "Weekly"
+                                    text_color: 0xE8E6DC
+                                    text_font: font_display
+
+                          - bar:
+                              id: frame_clawd_week_bar
+                              align: TOP_MID
+                              y: 86
+                              width: 376
+                              height: 16
+                              min_value: 0
+                              max_value: 100
+                              value: 0
+                              radius: 8
+                              bg_color: 0x3A3A38
+                              bg_opa: COVER
+                              indicator:
+                                radius: 8
+                                bg_color: 0x7DB46C
+                                bg_opa: COVER
+
+                          - label:
+                              id: frame_clawd_week_reset
+                              align: TOP_LEFT
+                              x: 22
+                              y: 112
+                              text: "Resets in -"
+                              text_color: 0xB0AEA5
+                              text_font: font_date
+
               - canvas:
                   id: hourglass_canvas
                   align: TOP_MID
@@ -6736,6 +7504,7 @@ lvgl:
                         border_opa: TRANSP
                         pad_all: 0
                         scrollable: false
+                        overflow_visible: true  # Lets the Clawdmeter sit above the block
                         widgets:
                           - label:
                               id: clock_label
@@ -6847,6 +7616,180 @@ lvgl:
                               text_font: font_display_medium
                               text_align: CENTER
                               hidden: true
+
+                          # Clawdmeter clock style (Claude usage), shown by apply_clock_style
+                          - obj:
+                              id: clawd_block
+                              align: TOP_MID
+                              y: -30
+                              width: 290
+                              height: 380
+                              bg_opa: TRANSP
+                              border_opa: TRANSP
+                              pad_all: 0
+                              scrollable: false
+                              clickable: false
+                              hidden: true
+                              widgets:
+                                - obj:
+                                    id: clawd_icon
+                                    align: TOP_LEFT
+                                    x: 8
+                                    y: 16
+                                    width: 60
+                                    height: 40
+                                    bg_opa: TRANSP
+                                    border_opa: TRANSP
+                                    pad_all: 0
+                                    scrollable: false
+                                    clickable: false
+
+                                - label:
+                                    id: clawd_time_label
+                                    align: TOP_MID
+                                    x: 30
+                                    y: 0
+                                    text: "--:--"
+                                    text_color: 0xFFFFFF
+                                    text_font: font_clawd_time
+
+                                - obj:
+                                    id: clawd_session_card
+                                    align: TOP_MID
+                                    y: 84
+                                    width: 290
+                                    height: 138
+                                    radius: 16
+                                    bg_color: 0x262624
+                                    bg_opa: COVER
+                                    border_opa: TRANSP
+                                    pad_all: 0
+                                    scrollable: false
+                                    clickable: false
+                                    widgets:
+                                      - label:
+                                          id: clawd_session_pct
+                                          align: TOP_LEFT
+                                          x: 16
+                                          y: 8
+                                          text: "--%"
+                                          text_color: 0xFFFFFF
+                                          text_font: font_clawd_pct
+
+                                      - obj:
+                                          align: TOP_RIGHT
+                                          x: -14
+                                          y: 18
+                                          width: 96
+                                          height: 32
+                                          radius: 16
+                                          bg_color: 0x3A3A38
+                                          bg_opa: COVER
+                                          border_opa: TRANSP
+                                          pad_all: 0
+                                          scrollable: false
+                                          clickable: false
+                                          widgets:
+                                            - label:
+                                                align: CENTER
+                                                text: "Session"
+                                                text_color: 0xE8E6DC
+                                                text_font: font_playlist
+
+                                      - bar:
+                                          id: clawd_session_bar
+                                          align: TOP_MID
+                                          y: 68
+                                          width: 258
+                                          height: 12
+                                          min_value: 0
+                                          max_value: 100
+                                          value: 0
+                                          radius: 6
+                                          bg_color: 0x3A3A38
+                                          bg_opa: COVER
+                                          indicator:
+                                            radius: 6
+                                            bg_color: 0x7DB46C
+                                            bg_opa: COVER
+
+                                      - label:
+                                          id: clawd_session_reset
+                                          align: TOP_LEFT
+                                          x: 16
+                                          y: 94
+                                          text: "Resets in -"
+                                          text_color: 0xB0AEA5
+                                          text_font: font_display
+
+                                - obj:
+                                    id: clawd_week_card
+                                    align: TOP_MID
+                                    y: 234
+                                    width: 290
+                                    height: 138
+                                    radius: 16
+                                    bg_color: 0x262624
+                                    bg_opa: COVER
+                                    border_opa: TRANSP
+                                    pad_all: 0
+                                    scrollable: false
+                                    clickable: false
+                                    widgets:
+                                      - label:
+                                          id: clawd_week_pct
+                                          align: TOP_LEFT
+                                          x: 16
+                                          y: 8
+                                          text: "--%"
+                                          text_color: 0xFFFFFF
+                                          text_font: font_clawd_pct
+
+                                      - obj:
+                                          align: TOP_RIGHT
+                                          x: -14
+                                          y: 18
+                                          width: 96
+                                          height: 32
+                                          radius: 16
+                                          bg_color: 0x3A3A38
+                                          bg_opa: COVER
+                                          border_opa: TRANSP
+                                          pad_all: 0
+                                          scrollable: false
+                                          clickable: false
+                                          widgets:
+                                            - label:
+                                                align: CENTER
+                                                text: "Weekly"
+                                                text_color: 0xE8E6DC
+                                                text_font: font_playlist
+
+                                      - bar:
+                                          id: clawd_week_bar
+                                          align: TOP_MID
+                                          y: 68
+                                          width: 258
+                                          height: 12
+                                          min_value: 0
+                                          max_value: 100
+                                          value: 0
+                                          radius: 6
+                                          bg_color: 0x3A3A38
+                                          bg_opa: COVER
+                                          indicator:
+                                            radius: 6
+                                            bg_color: 0x7DB46C
+                                            bg_opa: COVER
+
+                                      - label:
+                                          id: clawd_week_reset
+                                          align: TOP_LEFT
+                                          x: 16
+                                          y: 94
+                                          text: "Resets in -"
+                                          text_color: 0xB0AEA5
+                                          text_font: font_display
 
                     - obj:
                         id: idle_timer_block
