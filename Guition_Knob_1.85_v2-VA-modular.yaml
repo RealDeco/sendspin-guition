@@ -2099,6 +2099,7 @@ text:
 micro_wake_word:
   id: mww
   stop_after_detection: false
+  ring_buffer_duration: 800ms 
   task_stack_in_psram: true
   models:
     - model: okay_nabu
