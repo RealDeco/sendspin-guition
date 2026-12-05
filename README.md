@@ -245,6 +245,13 @@ Next generation S31 screen from Guition, on this display i use the USB port with
 here is list of cheap usb dongles i tried: https://github.com/RealDeco/SendspinZero/blob/main/configs/usb-audio-adapters.md
 
 <div align="center">
+
+### Flash Firmware
+
+<a href="https://realdeco.github.io/sendspin-guition/Guition-S31-50/index.html">
+  <strong>Guition S31 5.0</strong>
+</a>
+<br><br>
 <img height="300" alt="Screenshot 2026-11-27 at 20 41 42" src="https://github.com/user-attachments/assets/b2a78c94-c9a3-451f-a727-ed2b7f520561" />
 
 depending on which soundcard/dongle you have/buy you might need adaptors like these (USB-A to USB-C if your card has USB-A and mic/speaker splitter if the soundcard only have one TSSR jack)
