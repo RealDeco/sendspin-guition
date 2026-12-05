@@ -21,6 +21,9 @@ NEW: Added Waveshare's 3.5" with Line Out DAC
 
 NEW; Added Guitions older 4" (esp32-s3-4848s040), a Display/Control device only, no sound.
 
+NEW; Added Guitions new 5" with esp32-s31
+
+
 ### More devices [here](Other/)
 
 </div>
