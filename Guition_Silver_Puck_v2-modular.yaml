@@ -121,7 +121,7 @@ psram:
 esphome:
   name: ${name}
   friendly_name: ${friendly_name}
-  min_version: 2026.10.0
+  min_version: 2026.11.0
   name_add_mac_suffix: true
   project:
     name: realdeco.sendspin_guition
@@ -658,9 +658,9 @@ image:
                 id: pullup_background_widget
                 src: standby_background_image
             - lambda: |-
-                lv_obj_clear_flag(id(standby_background_widget), LV_OBJ_FLAG_HIDDEN);
-                lv_obj_clear_flag(id(pulldown_background_widget), LV_OBJ_FLAG_HIDDEN);
-                lv_obj_clear_flag(id(pullup_background_widget), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_set_hidden(id(standby_background_widget), false);
+                lv_obj_set_hidden(id(pulldown_background_widget), false);
+                lv_obj_set_hidden(id(pullup_background_widget), false);
     
   - platform: online_image
     id: family_photo_image
@@ -1295,9 +1295,9 @@ switch:
       - script.execute: load_standby_background
     on_turn_off:
       - lambda: |-
-          lv_obj_add_flag(id(standby_background_widget), LV_OBJ_FLAG_HIDDEN);
-          lv_obj_add_flag(id(pulldown_background_widget), LV_OBJ_FLAG_HIDDEN);
-          lv_obj_add_flag(id(pullup_background_widget), LV_OBJ_FLAG_HIDDEN);
+          lv_obj_set_hidden(id(standby_background_widget), true);
+          lv_obj_set_hidden(id(pulldown_background_widget), true);
+          lv_obj_set_hidden(id(pullup_background_widget), true);
       - online_image.release: standby_background_image
 
   - platform: template
@@ -2516,7 +2516,7 @@ text_sensor:
                 text: !lambda return x;
             - lambda: |-
                 if (!id(clock_12h_format).state) {
-                  lv_obj_add_flag(id(clock_ampm_label), LV_OBJ_FLAG_HIDDEN);
+                  lv_obj_set_hidden(id(clock_ampm_label), true);
                   return;
                 }
                 auto t = id(homeassistant_time).now();
@@ -2528,7 +2528,7 @@ text_sensor:
                 int32_t label_cx = (clock_area.x1 + clock_area.x2) / 2;
                 int32_t label_bottom = clock_area.y2;
                 lv_obj_set_pos(id(clock_ampm_label), label_cx + txt_size.x / 2 + 4, label_bottom - 26);
-                lv_obj_clear_flag(id(clock_ampm_label), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_set_hidden(id(clock_ampm_label), false);
       - if:
           condition:
             and:
@@ -2910,8 +2910,8 @@ script:
             lv_obj_set_style_bg_opa(id(pairing_overlay), 235, 0);
             lv_obj_set_style_border_width(id(pairing_overlay), 4, 0);
             lv_obj_set_style_radius(id(pairing_overlay), 24, 0);
-            lv_obj_clear_flag(id(pairing_overlay), LV_OBJ_FLAG_CLICKABLE);
-            lv_obj_clear_flag(id(pairing_overlay), LV_OBJ_FLAG_SCROLLABLE);
+            lv_obj_set_clickable(id(pairing_overlay), false);
+            lv_obj_set_scrollable(id(pairing_overlay), false);
 
             lv_obj_t *title = lv_label_create(id(pairing_overlay));
             lv_label_set_text(title, "Sendspin pairing");
@@ -2934,14 +2934,14 @@ script:
           lv_label_set_text(id(pairing_code_label), shown.c_str());
           lv_obj_align(id(pairing_code_label), LV_ALIGN_BOTTOM_MID, 0, -14);
           lv_obj_set_style_opa(id(pairing_overlay), LV_OPA_COVER, 0);
-          lv_obj_clear_flag(id(pairing_overlay), LV_OBJ_FLAG_HIDDEN);
+          lv_obj_set_hidden(id(pairing_overlay), false);
           lv_obj_move_foreground(id(pairing_overlay));
 
   - id: hide_pairing_code
     mode: restart
     then:
       - lambda: |-
-          if (id(pairing_overlay) == nullptr || lv_obj_has_flag(id(pairing_overlay), LV_OBJ_FLAG_HIDDEN)) return;
+          if (id(pairing_overlay) == nullptr || lv_obj_is_hidden(id(pairing_overlay))) return;
           lv_anim_del(id(pairing_overlay), nullptr);
           lv_anim_t fade;
           lv_anim_init(&fade);
@@ -2955,7 +2955,7 @@ script:
       - delay: 280ms
       - lambda: |-
           if (id(pairing_overlay) != nullptr) {
-            lv_obj_add_flag(id(pairing_overlay), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_hidden(id(pairing_overlay), true);
           }
 
   - id: led_ring_apply_state
@@ -2974,9 +2974,9 @@ script:
           lv_canvas_set_draw_buf(canvas, buf);
           lv_obj_set_style_bg_opa(canvas, LV_OPA_TRANSP, 0);
           lv_obj_center(canvas);
-          lv_obj_clear_flag(canvas, LV_OBJ_FLAG_CLICKABLE);
-          lv_obj_clear_flag(canvas, LV_OBJ_FLAG_SCROLLABLE);
-          lv_obj_add_flag(canvas, LV_OBJ_FLAG_HIDDEN);
+          lv_obj_set_clickable(canvas, false);
+          lv_obj_set_scrollable(canvas, false);
+          lv_obj_set_hidden(canvas, true);
           id(analog_clock_canvas_widget) = canvas;
 
   - id: apply_clock_style
@@ -2986,14 +2986,14 @@ script:
     then:
       - lambda: |-
           id(clock_style_mode) = style_mode;
-          lv_obj_add_flag(id(clawd_block), LV_OBJ_FLAG_HIDDEN);
+          lv_obj_set_hidden(id(clawd_block), true);
       - if:
           condition:
             lambda: 'return style_mode != ${clock_style_photo};'
           then:
             - lambda: |-
-                lv_obj_add_flag(id(photo_clock_block), LV_OBJ_FLAG_HIDDEN);
-                lv_obj_add_flag(id(photo_clock_image_widget), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_set_hidden(id(photo_clock_block), true);
+                lv_obj_set_hidden(id(photo_clock_image_widget), true);
             - online_image.release: family_photo_image
       - if:
           condition:
@@ -3001,18 +3001,18 @@ script:
           then:
             - script.execute: analog_clock_ensure_created
             - lambda: |-
-                lv_obj_add_flag(id(clock_label), LV_OBJ_FLAG_HIDDEN);
-                lv_obj_add_flag(id(clock_ampm_label), LV_OBJ_FLAG_HIDDEN);
-                lv_obj_add_flag(id(date_label), LV_OBJ_FLAG_HIDDEN);
-                lv_obj_add_flag(id(weather_header), LV_OBJ_FLAG_HIDDEN);
-                lv_obj_add_flag(id(weather_label), LV_OBJ_FLAG_HIDDEN);
-                lv_obj_clear_flag(id(analog_clock_canvas_widget), LV_OBJ_FLAG_HIDDEN);
-                lv_obj_add_flag(id(rooms_clock_label), LV_OBJ_FLAG_HIDDEN);
-                lv_obj_add_flag(id(rooms_date_label), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_set_hidden(id(clock_label), true);
+                lv_obj_set_hidden(id(clock_ampm_label), true);
+                lv_obj_set_hidden(id(date_label), true);
+                lv_obj_set_hidden(id(weather_header), true);
+                lv_obj_set_hidden(id(weather_label), true);
+                lv_obj_set_hidden(id(analog_clock_canvas_widget), false);
+                lv_obj_set_hidden(id(rooms_clock_label), true);
+                lv_obj_set_hidden(id(rooms_date_label), true);
                 for (auto box : {id(room1_box), id(room2_box), id(room3_box), id(room4_box), id(room5_box), id(room6_box)}) {
-                  lv_obj_add_flag(box, LV_OBJ_FLAG_HIDDEN);
+                  lv_obj_set_hidden(box, true);
                 }
-                lv_obj_add_flag(id(cyber_time_label), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_set_hidden(id(cyber_time_label), true);
             - script.execute: analog_clock_redraw
             - component.update: clock_hms
             - component.update: clock_date
@@ -3024,26 +3024,26 @@ script:
                   lambda: 'return style_mode == ${clock_style_rooms};'
                 then:
                   - lambda: |-
-                      lv_obj_add_flag(id(clock_label), LV_OBJ_FLAG_HIDDEN);
-                      lv_obj_add_flag(id(clock_ampm_label), LV_OBJ_FLAG_HIDDEN);
-                      lv_obj_add_flag(id(date_label), LV_OBJ_FLAG_HIDDEN);
-                      lv_obj_add_flag(id(weather_header), LV_OBJ_FLAG_HIDDEN);
-                      lv_obj_add_flag(id(weather_label), LV_OBJ_FLAG_HIDDEN);
-                      lv_obj_add_flag(id(analog_weather_icon), LV_OBJ_FLAG_HIDDEN);
-                      lv_obj_add_flag(id(analog_weather_temp), LV_OBJ_FLAG_HIDDEN);
+                      lv_obj_set_hidden(id(clock_label), true);
+                      lv_obj_set_hidden(id(clock_ampm_label), true);
+                      lv_obj_set_hidden(id(date_label), true);
+                      lv_obj_set_hidden(id(weather_header), true);
+                      lv_obj_set_hidden(id(weather_label), true);
+                      lv_obj_set_hidden(id(analog_weather_icon), true);
+                      lv_obj_set_hidden(id(analog_weather_temp), true);
                       if (id(analog_clock_canvas_widget) != nullptr) {
-                        lv_obj_add_flag(id(analog_clock_canvas_widget), LV_OBJ_FLAG_HIDDEN);
+                        lv_obj_set_hidden(id(analog_clock_canvas_widget), true);
                       }
-                      lv_obj_clear_flag(id(rooms_clock_label), LV_OBJ_FLAG_HIDDEN);
+                      lv_obj_set_hidden(id(rooms_clock_label), false);
                       if (id(clock_show_date).state) {
-                        lv_obj_clear_flag(id(rooms_date_label), LV_OBJ_FLAG_HIDDEN);
+                        lv_obj_set_hidden(id(rooms_date_label), false);
                       } else {
-                        lv_obj_add_flag(id(rooms_date_label), LV_OBJ_FLAG_HIDDEN);
+                        lv_obj_set_hidden(id(rooms_date_label), true);
                       }
                       for (auto box : {id(room1_box), id(room2_box), id(room3_box), id(room4_box), id(room5_box), id(room6_box)}) {
-                        lv_obj_clear_flag(box, LV_OBJ_FLAG_HIDDEN);
+                        lv_obj_set_hidden(box, false);
                       }
-                      lv_obj_add_flag(id(cyber_time_label), LV_OBJ_FLAG_HIDDEN);
+                      lv_obj_set_hidden(id(cyber_time_label), true);
                   - script.execute: rooms_grid_apply
                   - component.update: clock_hms
                   - component.update: clock_date
@@ -3056,20 +3056,20 @@ script:
                       then:
                         - script.execute: analog_clock_ensure_created
                         - lambda: |-
-                            lv_obj_add_flag(id(clock_label), LV_OBJ_FLAG_HIDDEN);
-                            lv_obj_add_flag(id(clock_ampm_label), LV_OBJ_FLAG_HIDDEN);
-                            lv_obj_add_flag(id(date_label), LV_OBJ_FLAG_HIDDEN);
-                            lv_obj_add_flag(id(weather_header), LV_OBJ_FLAG_HIDDEN);
-                            lv_obj_add_flag(id(weather_label), LV_OBJ_FLAG_HIDDEN);
-                            lv_obj_add_flag(id(analog_weather_icon), LV_OBJ_FLAG_HIDDEN);
-                            lv_obj_add_flag(id(analog_weather_temp), LV_OBJ_FLAG_HIDDEN);
-                            lv_obj_clear_flag(id(analog_clock_canvas_widget), LV_OBJ_FLAG_HIDDEN);
-                            lv_obj_add_flag(id(rooms_clock_label), LV_OBJ_FLAG_HIDDEN);
-                            lv_obj_add_flag(id(rooms_date_label), LV_OBJ_FLAG_HIDDEN);
+                            lv_obj_set_hidden(id(clock_label), true);
+                            lv_obj_set_hidden(id(clock_ampm_label), true);
+                            lv_obj_set_hidden(id(date_label), true);
+                            lv_obj_set_hidden(id(weather_header), true);
+                            lv_obj_set_hidden(id(weather_label), true);
+                            lv_obj_set_hidden(id(analog_weather_icon), true);
+                            lv_obj_set_hidden(id(analog_weather_temp), true);
+                            lv_obj_set_hidden(id(analog_clock_canvas_widget), false);
+                            lv_obj_set_hidden(id(rooms_clock_label), true);
+                            lv_obj_set_hidden(id(rooms_date_label), true);
                             for (auto box : {id(room1_box), id(room2_box), id(room3_box), id(room4_box), id(room5_box), id(room6_box)}) {
-                              lv_obj_add_flag(box, LV_OBJ_FLAG_HIDDEN);
+                              lv_obj_set_hidden(box, true);
                             }
-                            lv_obj_add_flag(id(cyber_time_label), LV_OBJ_FLAG_HIDDEN);
+                            lv_obj_set_hidden(id(cyber_time_label), true);
                         - script.execute: retro_clock_redraw
                         - component.update: clock_hms
                         - component.update: clock_date
@@ -3082,20 +3082,20 @@ script:
                             then:
                               - script.execute: analog_clock_ensure_created
                               - lambda: |-
-                                  lv_obj_add_flag(id(clock_label), LV_OBJ_FLAG_HIDDEN);
-                                  lv_obj_add_flag(id(clock_ampm_label), LV_OBJ_FLAG_HIDDEN);
-                                  lv_obj_add_flag(id(date_label), LV_OBJ_FLAG_HIDDEN);
-                                  lv_obj_add_flag(id(weather_header), LV_OBJ_FLAG_HIDDEN);
-                                  lv_obj_add_flag(id(weather_label), LV_OBJ_FLAG_HIDDEN);
-                                  lv_obj_add_flag(id(analog_weather_icon), LV_OBJ_FLAG_HIDDEN);
-                                  lv_obj_add_flag(id(analog_weather_temp), LV_OBJ_FLAG_HIDDEN);
-                                  lv_obj_clear_flag(id(analog_clock_canvas_widget), LV_OBJ_FLAG_HIDDEN);
-                                  lv_obj_add_flag(id(rooms_clock_label), LV_OBJ_FLAG_HIDDEN);
-                                  lv_obj_add_flag(id(rooms_date_label), LV_OBJ_FLAG_HIDDEN);
+                                  lv_obj_set_hidden(id(clock_label), true);
+                                  lv_obj_set_hidden(id(clock_ampm_label), true);
+                                  lv_obj_set_hidden(id(date_label), true);
+                                  lv_obj_set_hidden(id(weather_header), true);
+                                  lv_obj_set_hidden(id(weather_label), true);
+                                  lv_obj_set_hidden(id(analog_weather_icon), true);
+                                  lv_obj_set_hidden(id(analog_weather_temp), true);
+                                  lv_obj_set_hidden(id(analog_clock_canvas_widget), false);
+                                  lv_obj_set_hidden(id(rooms_clock_label), true);
+                                  lv_obj_set_hidden(id(rooms_date_label), true);
                                   for (auto box : {id(room1_box), id(room2_box), id(room3_box), id(room4_box), id(room5_box), id(room6_box)}) {
-                                    lv_obj_add_flag(box, LV_OBJ_FLAG_HIDDEN);
+                                    lv_obj_set_hidden(box, true);
                                   }
-                                  lv_obj_add_flag(id(cyber_time_label), LV_OBJ_FLAG_HIDDEN);
+                                  lv_obj_set_hidden(id(cyber_time_label), true);
                                   id(mario_anim_active) = false;
                                   id(mario_y_offset) = 0;
                                   id(hourblock_offset) = 0;
@@ -3117,24 +3117,24 @@ script:
                                     lambda: 'return style_mode == ${clock_style_photo};'
                                   then:
                                     - lambda: |-
-                                        lv_obj_add_flag(id(clock_label), LV_OBJ_FLAG_HIDDEN);
-                                        lv_obj_add_flag(id(clock_ampm_label), LV_OBJ_FLAG_HIDDEN);
-                                        lv_obj_add_flag(id(date_label), LV_OBJ_FLAG_HIDDEN);
-                                        lv_obj_add_flag(id(weather_header), LV_OBJ_FLAG_HIDDEN);
-                                        lv_obj_add_flag(id(weather_label), LV_OBJ_FLAG_HIDDEN);
-                                        lv_obj_add_flag(id(analog_weather_icon), LV_OBJ_FLAG_HIDDEN);
-                                        lv_obj_add_flag(id(analog_weather_temp), LV_OBJ_FLAG_HIDDEN);
+                                        lv_obj_set_hidden(id(clock_label), true);
+                                        lv_obj_set_hidden(id(clock_ampm_label), true);
+                                        lv_obj_set_hidden(id(date_label), true);
+                                        lv_obj_set_hidden(id(weather_header), true);
+                                        lv_obj_set_hidden(id(weather_label), true);
+                                        lv_obj_set_hidden(id(analog_weather_icon), true);
+                                        lv_obj_set_hidden(id(analog_weather_temp), true);
                                         if (id(analog_clock_canvas_widget) != nullptr) {
-                                          lv_obj_add_flag(id(analog_clock_canvas_widget), LV_OBJ_FLAG_HIDDEN);
+                                          lv_obj_set_hidden(id(analog_clock_canvas_widget), true);
                                         }
-                                        lv_obj_add_flag(id(rooms_clock_label), LV_OBJ_FLAG_HIDDEN);
-                                        lv_obj_add_flag(id(rooms_date_label), LV_OBJ_FLAG_HIDDEN);
+                                        lv_obj_set_hidden(id(rooms_clock_label), true);
+                                        lv_obj_set_hidden(id(rooms_date_label), true);
                                         for (auto box : {id(room1_box), id(room2_box), id(room3_box), id(room4_box), id(room5_box), id(room6_box)}) {
-                                          lv_obj_add_flag(box, LV_OBJ_FLAG_HIDDEN);
+                                          lv_obj_set_hidden(box, true);
                                         }
-                                        lv_obj_add_flag(id(cyber_time_label), LV_OBJ_FLAG_HIDDEN);
-                                        lv_obj_clear_flag(id(photo_clock_block), LV_OBJ_FLAG_HIDDEN);
-                                        lv_obj_clear_flag(id(photo_clock_pill), LV_OBJ_FLAG_HIDDEN);
+                                        lv_obj_set_hidden(id(cyber_time_label), true);
+                                        lv_obj_set_hidden(id(photo_clock_block), false);
+                                        lv_obj_set_hidden(id(photo_clock_pill), false);
                                         lv_label_set_text(id(photo_clock_label), id(clock_hms).state.c_str());
                                         lv_label_set_text(id(photo_date_label), id(clock_date).state.c_str());
                                     - script.execute: photo_pill_layout
@@ -3156,40 +3156,40 @@ script:
                                           lambda: 'return style_mode == ${clock_style_cyber};'
                                         then:
                                           - lambda: |-
-                                              lv_obj_add_flag(id(idle_center_block), LV_OBJ_FLAG_HIDDEN);
+                                              lv_obj_set_hidden(id(idle_center_block), true);
                                               if (id(analog_clock_canvas_widget) != nullptr) {
-                                                lv_obj_add_flag(id(analog_clock_canvas_widget), LV_OBJ_FLAG_HIDDEN);
+                                                lv_obj_set_hidden(id(analog_clock_canvas_widget), true);
                                               }
-                                              lv_obj_add_flag(id(analog_weather_icon), LV_OBJ_FLAG_HIDDEN);
-                                              lv_obj_add_flag(id(analog_weather_temp), LV_OBJ_FLAG_HIDDEN);
-                                              lv_obj_add_flag(id(rooms_clock_label), LV_OBJ_FLAG_HIDDEN);
-                                              lv_obj_add_flag(id(rooms_date_label), LV_OBJ_FLAG_HIDDEN);
+                                              lv_obj_set_hidden(id(analog_weather_icon), true);
+                                              lv_obj_set_hidden(id(analog_weather_temp), true);
+                                              lv_obj_set_hidden(id(rooms_clock_label), true);
+                                              lv_obj_set_hidden(id(rooms_date_label), true);
                                               for (auto box : {id(room1_box), id(room2_box), id(room3_box), id(room4_box), id(room5_box), id(room6_box)}) {
-                                                lv_obj_add_flag(box, LV_OBJ_FLAG_HIDDEN);
+                                                lv_obj_set_hidden(box, true);
                                               }
-                                              lv_obj_clear_flag(id(cyber_time_label), LV_OBJ_FLAG_HIDDEN);
+                                              lv_obj_set_hidden(id(cyber_time_label), false);
                                           - component.update: clock_hms
                                           - component.update: clock_date
                                         else:
                                           - lambda: |-
-                                              lv_obj_clear_flag(id(clock_label), LV_OBJ_FLAG_HIDDEN);
-                                              lv_obj_clear_flag(id(idle_center_block), LV_OBJ_FLAG_HIDDEN);
+                                              lv_obj_set_hidden(id(clock_label), false);
+                                              lv_obj_set_hidden(id(idle_center_block), false);
                                               if (id(clock_show_date).state) {
-                                                lv_obj_clear_flag(id(date_label), LV_OBJ_FLAG_HIDDEN);
+                                                lv_obj_set_hidden(id(date_label), false);
                                               } else {
-                                                lv_obj_add_flag(id(date_label), LV_OBJ_FLAG_HIDDEN);
+                                                lv_obj_set_hidden(id(date_label), true);
                                               }
                                               if (id(analog_clock_canvas_widget) != nullptr) {
-                                                lv_obj_add_flag(id(analog_clock_canvas_widget), LV_OBJ_FLAG_HIDDEN);
+                                                lv_obj_set_hidden(id(analog_clock_canvas_widget), true);
                                               }
-                                              lv_obj_add_flag(id(analog_weather_icon), LV_OBJ_FLAG_HIDDEN);
-                                              lv_obj_add_flag(id(analog_weather_temp), LV_OBJ_FLAG_HIDDEN);
-                                              lv_obj_add_flag(id(rooms_clock_label), LV_OBJ_FLAG_HIDDEN);
-                                              lv_obj_add_flag(id(rooms_date_label), LV_OBJ_FLAG_HIDDEN);
+                                              lv_obj_set_hidden(id(analog_weather_icon), true);
+                                              lv_obj_set_hidden(id(analog_weather_temp), true);
+                                              lv_obj_set_hidden(id(rooms_clock_label), true);
+                                              lv_obj_set_hidden(id(rooms_date_label), true);
                                               for (auto box : {id(room1_box), id(room2_box), id(room3_box), id(room4_box), id(room5_box), id(room6_box)}) {
-                                                lv_obj_add_flag(box, LV_OBJ_FLAG_HIDDEN);
+                                                lv_obj_set_hidden(box, true);
                                               }
-                                              lv_obj_add_flag(id(cyber_time_label), LV_OBJ_FLAG_HIDDEN);
+                                              lv_obj_set_hidden(id(cyber_time_label), true);
                                           - component.update: clock_hms
                                           - component.update: clock_date
                                           - component.update: weather_temp_big
@@ -3201,21 +3201,21 @@ script:
           then:
             - script.execute: clawd_build_icon
             - lambda: |-
-                lv_obj_add_flag(id(clock_label), LV_OBJ_FLAG_HIDDEN);
-                lv_obj_add_flag(id(clock_ampm_label), LV_OBJ_FLAG_HIDDEN);
-                lv_obj_add_flag(id(idle_center_block), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_set_hidden(id(clock_label), true);
+                lv_obj_set_hidden(id(clock_ampm_label), true);
+                lv_obj_set_hidden(id(idle_center_block), true);
                 if (id(analog_clock_canvas_widget) != nullptr) {
-                  lv_obj_add_flag(id(analog_clock_canvas_widget), LV_OBJ_FLAG_HIDDEN);
+                  lv_obj_set_hidden(id(analog_clock_canvas_widget), true);
                 }
-                lv_obj_add_flag(id(analog_weather_icon), LV_OBJ_FLAG_HIDDEN);
-                lv_obj_add_flag(id(analog_weather_temp), LV_OBJ_FLAG_HIDDEN);
-                lv_obj_add_flag(id(rooms_clock_label), LV_OBJ_FLAG_HIDDEN);
-                lv_obj_add_flag(id(rooms_date_label), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_set_hidden(id(analog_weather_icon), true);
+                lv_obj_set_hidden(id(analog_weather_temp), true);
+                lv_obj_set_hidden(id(rooms_clock_label), true);
+                lv_obj_set_hidden(id(rooms_date_label), true);
                 for (auto box : {id(room1_box), id(room2_box), id(room3_box), id(room4_box), id(room5_box), id(room6_box)}) {
-                  lv_obj_add_flag(box, LV_OBJ_FLAG_HIDDEN);
+                  lv_obj_set_hidden(box, true);
                 }
-                lv_obj_add_flag(id(cyber_time_label), LV_OBJ_FLAG_HIDDEN);
-                lv_obj_clear_flag(id(clawd_block), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_set_hidden(id(cyber_time_label), true);
+                lv_obj_set_hidden(id(clawd_block), false);
             - script.execute: clawd_refresh
 
   - id: clawd_build_icon
@@ -3247,7 +3247,7 @@ script:
               lv_obj_set_size(px, (c - start) * cell, cell);
               lv_obj_set_style_bg_color(px, lv_color_hex(0xD97757), 0);
               lv_obj_set_style_bg_opa(px, LV_OPA_COVER, 0);
-              lv_obj_remove_flag(px, LV_OBJ_FLAG_CLICKABLE);
+              lv_obj_set_clickable(px, false);
             }
           }
 
@@ -3346,9 +3346,9 @@ script:
             }
             lv_obj_set_style_text_color(icon, lv_color_hex(0xFFFFFF), 0);
             if (presence_on) {
-              lv_obj_clear_flag(icon, LV_OBJ_FLAG_HIDDEN);
+              lv_obj_set_hidden(icon, false);
             } else {
-              lv_obj_add_flag(icon, LV_OBJ_FLAG_HIDDEN);
+              lv_obj_set_hidden(icon, true);
             }
           };
           apply_box(id(room1_box), id(room1_icon), lv_color_hex(0x4FC3F7), id(room1_light).state, id(room1_presence).state);
@@ -4216,8 +4216,8 @@ script:
           then:
             - lambda: |-
                 lv_img_set_src(id(va_phase_image_widget), id(active_image_set) == 2 ? id(va_waiting_image2) : id(va_waiting_image1));
-                lv_obj_add_flag(id(va_status_block), LV_OBJ_FLAG_HIDDEN);
-                lv_obj_clear_flag(id(va_phase_image_widget), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_set_hidden(id(va_status_block), true);
+                lv_obj_set_hidden(id(va_phase_image_widget), false);
             - if:
                 condition:
                   lambda: return id(manual_va_slide_up);
@@ -4235,8 +4235,8 @@ script:
           then:
             - lambda: |-
                 lv_img_set_src(id(va_phase_image_widget), id(active_image_set) == 2 ? id(va_listening_image2) : id(va_listening_image1));
-                lv_obj_add_flag(id(va_status_block), LV_OBJ_FLAG_HIDDEN);
-                lv_obj_clear_flag(id(va_phase_image_widget), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_set_hidden(id(va_status_block), true);
+                lv_obj_set_hidden(id(va_phase_image_widget), false);
             - lvgl.page.show: va_page
       - if:
           condition:
@@ -4244,8 +4244,8 @@ script:
           then:
             - lambda: |-
                 lv_img_set_src(id(va_phase_image_widget), id(active_image_set) == 2 ? id(va_thinking_image2) : id(va_thinking_image1));
-                lv_obj_add_flag(id(va_status_block), LV_OBJ_FLAG_HIDDEN);
-                lv_obj_clear_flag(id(va_phase_image_widget), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_set_hidden(id(va_status_block), true);
+                lv_obj_set_hidden(id(va_phase_image_widget), false);
             - lvgl.page.show: va_page
       - if:
           condition:
@@ -4253,8 +4253,8 @@ script:
           then:
             - lambda: |-
                 lv_img_set_src(id(va_phase_image_widget), id(active_image_set) == 2 ? id(va_replying_image2) : id(va_replying_image1));
-                lv_obj_add_flag(id(va_status_block), LV_OBJ_FLAG_HIDDEN);
-                lv_obj_clear_flag(id(va_phase_image_widget), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_set_hidden(id(va_status_block), true);
+                lv_obj_set_hidden(id(va_phase_image_widget), false);
             - lvgl.page.show: va_page
       - if:
           condition:
@@ -4267,10 +4267,10 @@ script:
                 lv_obj_set_style_text_color(id(va_status_icon_glow), lv_color_hex(0x803333), 0);
                 lv_label_set_text(id(va_status_title), "ERROR");
                 lv_obj_set_style_text_color(id(va_status_title), lv_color_hex(0xFF6666), 0);
-                lv_obj_clear_flag(id(va_status_subtitle), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_set_hidden(id(va_status_subtitle), false);
                 lv_label_set_text(id(va_status_subtitle), "Something went wrong");
-                lv_obj_add_flag(id(va_phase_image_widget), LV_OBJ_FLAG_HIDDEN);
-                lv_obj_clear_flag(id(va_status_block), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_set_hidden(id(va_phase_image_widget), true);
+                lv_obj_set_hidden(id(va_status_block), false);
             - lvgl.page.show: va_page
       - if:
           condition:
@@ -4283,9 +4283,9 @@ script:
                 lv_obj_set_style_text_color(id(va_status_icon_glow), lv_color_hex(0x805020), 0);
                 lv_label_set_text(id(va_status_title), "TIMER FINISHED");
                 lv_obj_set_style_text_color(id(va_status_title), lv_color_hex(0xFFA030), 0);
-                lv_obj_add_flag(id(va_status_subtitle), LV_OBJ_FLAG_HIDDEN);
-                lv_obj_add_flag(id(va_phase_image_widget), LV_OBJ_FLAG_HIDDEN);
-                lv_obj_clear_flag(id(va_status_block), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_set_hidden(id(va_status_subtitle), true);
+                lv_obj_set_hidden(id(va_phase_image_widget), true);
+                lv_obj_set_hidden(id(va_status_block), false);
             - lvgl.page.show: va_page
       - if:
           condition:
@@ -4759,17 +4759,17 @@ script:
           if (id(pulldown_menu_index) == page_index) return;
           id(pulldown_menu_index) = page_index;
           if (page_index == 0) {
-            lv_obj_add_flag(id(pulldown_lights_group), LV_OBJ_FLAG_HIDDEN);
-            lv_obj_clear_flag(id(pulldown_scenes_group), LV_OBJ_FLAG_HIDDEN);
-            lv_obj_add_flag(id(pulldown_lights_group2), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_hidden(id(pulldown_lights_group), true);
+            lv_obj_set_hidden(id(pulldown_scenes_group), false);
+            lv_obj_set_hidden(id(pulldown_lights_group2), true);
           } else if (page_index == 1) {
-            lv_obj_clear_flag(id(pulldown_lights_group), LV_OBJ_FLAG_HIDDEN);
-            lv_obj_add_flag(id(pulldown_scenes_group), LV_OBJ_FLAG_HIDDEN);
-            lv_obj_add_flag(id(pulldown_lights_group2), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_hidden(id(pulldown_lights_group), false);
+            lv_obj_set_hidden(id(pulldown_scenes_group), true);
+            lv_obj_set_hidden(id(pulldown_lights_group2), true);
           } else {
-            lv_obj_add_flag(id(pulldown_lights_group), LV_OBJ_FLAG_HIDDEN);
-            lv_obj_add_flag(id(pulldown_scenes_group), LV_OBJ_FLAG_HIDDEN);
-            lv_obj_clear_flag(id(pulldown_lights_group2), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_hidden(id(pulldown_lights_group), true);
+            lv_obj_set_hidden(id(pulldown_scenes_group), true);
+            lv_obj_set_hidden(id(pulldown_lights_group2), false);
           }
           lv_obj_set_style_bg_opa(id(pulldown_dot1), page_index == 0 ? LV_OPA_COVER : LV_OPA_30, 0);
           lv_obj_set_style_bg_opa(id(pulldown_dot2), page_index == 1 ? LV_OPA_COVER : LV_OPA_30, 0);
@@ -4785,13 +4785,13 @@ script:
           id(ui_phase) = ${ui_phase_pulldown};
           bool show_album_art = id(pulldown_return_phase) == ${ui_phase_now_playing};
           if (show_album_art) {
-            lv_obj_add_flag(id(pulldown_background_widget), LV_OBJ_FLAG_HIDDEN);
-            lv_obj_clear_flag(id(pulldown_album_art_widget), LV_OBJ_FLAG_HIDDEN);
-            lv_obj_clear_flag(id(pulldown_album_art_dim), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_hidden(id(pulldown_background_widget), true);
+            lv_obj_set_hidden(id(pulldown_album_art_widget), false);
+            lv_obj_set_hidden(id(pulldown_album_art_dim), false);
           } else {
-            lv_obj_clear_flag(id(pulldown_background_widget), LV_OBJ_FLAG_HIDDEN);
-            lv_obj_add_flag(id(pulldown_album_art_widget), LV_OBJ_FLAG_HIDDEN);
-            lv_obj_add_flag(id(pulldown_album_art_dim), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_hidden(id(pulldown_background_widget), false);
+            lv_obj_set_hidden(id(pulldown_album_art_widget), true);
+            lv_obj_set_hidden(id(pulldown_album_art_dim), true);
           }
       - script.execute: standby_screen_activity
       - lvgl.page.show:
@@ -4856,7 +4856,7 @@ script:
           lv_label_set_text(id(brightness_slider_title_label), lv_label_get_text(src_label));
           lv_slider_set_value(id(pulldown_brightness_slider), pct, LV_ANIM_OFF);
           lv_label_set_text_fmt(id(brightness_slider_pct_label), "%d%%", pct);
-          lv_obj_clear_flag(id(pulldown_brightness_overlay), LV_OBJ_FLAG_HIDDEN);
+          lv_obj_set_hidden(id(pulldown_brightness_overlay), false);
       - script.execute: pulldown_timeout
       - script.execute: brightness_slider_timeout
 
@@ -4865,7 +4865,7 @@ script:
       - script.stop: brightness_slider_timeout
       - lambda: |-
           id(brightness_slider_light_index) = 0;
-          lv_obj_add_flag(id(pulldown_brightness_overlay), LV_OBJ_FLAG_HIDDEN);
+          lv_obj_set_hidden(id(pulldown_brightness_overlay), true);
 
   - id: brightness_slider_timeout
     mode: restart
@@ -4883,13 +4883,13 @@ script:
           id(ui_phase) = ${ui_phase_pullup};
           bool show_album_art = id(pullup_return_phase) == ${ui_phase_player_controls} || id(pullup_return_phase) == ${ui_phase_now_playing};
           if (show_album_art) {
-            lv_obj_add_flag(id(pullup_background_widget), LV_OBJ_FLAG_HIDDEN);
-            lv_obj_clear_flag(id(pullup_album_art_widget), LV_OBJ_FLAG_HIDDEN);
-            lv_obj_clear_flag(id(pullup_album_art_dim), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_hidden(id(pullup_background_widget), true);
+            lv_obj_set_hidden(id(pullup_album_art_widget), false);
+            lv_obj_set_hidden(id(pullup_album_art_dim), false);
           } else {
-            lv_obj_clear_flag(id(pullup_background_widget), LV_OBJ_FLAG_HIDDEN);
-            lv_obj_add_flag(id(pullup_album_art_widget), LV_OBJ_FLAG_HIDDEN);
-            lv_obj_add_flag(id(pullup_album_art_dim), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_hidden(id(pullup_background_widget), false);
+            lv_obj_set_hidden(id(pullup_album_art_widget), true);
+            lv_obj_set_hidden(id(pullup_album_art_dim), true);
           }
       - script.execute: standby_screen_activity
       - lvgl.page.show:
@@ -4971,11 +4971,11 @@ script:
           if (id(clock_show_date).state) {
             lv_obj_set_height(id(photo_clock_pill), 86);
             lv_obj_align(id(photo_clock_label), LV_ALIGN_TOP_MID, 0, 8);
-            lv_obj_clear_flag(id(photo_date_label), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_hidden(id(photo_date_label), false);
           } else {
             lv_obj_set_height(id(photo_clock_pill), 52);
             lv_obj_align(id(photo_clock_label), LV_ALIGN_CENTER, 0, 0);
-            lv_obj_add_flag(id(photo_date_label), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_hidden(id(photo_date_label), true);
           }
       - script.execute: photo_ampm_update
 
@@ -4983,14 +4983,14 @@ script:
     then:
       - lambda: |-
           if (!id(clock_12h_format).state) {
-            lv_obj_add_flag(id(photo_ampm_label), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_hidden(id(photo_ampm_label), true);
             return;
           }
           auto t = id(homeassistant_time).now();
           lv_label_set_text(id(photo_ampm_label), (t.is_valid() && t.hour >= 12) ? "P" : "A");
           lv_obj_update_layout(id(photo_clock_label));
           lv_obj_align_to(id(photo_ampm_label), id(photo_clock_label), LV_ALIGN_OUT_RIGHT_BOTTOM, 4, -3);
-          lv_obj_clear_flag(id(photo_ampm_label), LV_OBJ_FLAG_HIDDEN);
+          lv_obj_set_hidden(id(photo_ampm_label), false);
 
   - id: load_family_photo
     mode: restart
@@ -5280,7 +5280,7 @@ script:
           int pct = (int) std::round(std::max(0.0f, std::min(1.0f, raw)) * 100.0f);
           lv_slider_set_value(id(player_volume_slider), pct, LV_ANIM_OFF);
           lv_label_set_text_fmt(id(player_volume_pct_label), "%d%%", pct);
-          lv_obj_clear_flag(id(player_volume_overlay), LV_OBJ_FLAG_HIDDEN);
+          lv_obj_set_hidden(id(player_volume_overlay), false);
       - script.execute: player_controls_timeout
       - script.execute: volume_slider_timeout
 
@@ -5289,7 +5289,7 @@ script:
       - script.stop: volume_slider_timeout
       - lambda: |-
           id(volume_slider_open) = false;
-          lv_obj_add_flag(id(player_volume_overlay), LV_OBJ_FLAG_HIDDEN);
+          lv_obj_set_hidden(id(player_volume_overlay), true);
 
   - id: volume_slider_timeout
     mode: restart
@@ -5330,8 +5330,8 @@ script:
           lv_img_set_zoom(incoming, LV_ZOOM_NONE);
           lv_obj_set_x(outgoing, 0);
           lv_obj_set_x(incoming, -direction * ${screenwidth});
-          lv_obj_clear_flag(outgoing, LV_OBJ_FLAG_HIDDEN);
-          lv_obj_clear_flag(incoming, LV_OBJ_FLAG_HIDDEN);
+          lv_obj_set_hidden(outgoing, false);
+          lv_obj_set_hidden(incoming, false);
 
           lv_anim_t current_slide;
           lv_anim_init(&current_slide);
@@ -5354,8 +5354,8 @@ script:
           lv_anim_start(&incoming_slide);
       - delay: 300ms
       - lambda: |-
-          lv_obj_add_flag(id(slide_outgoing_art), LV_OBJ_FLAG_HIDDEN);
-          lv_obj_add_flag(id(slide_incoming_art), LV_OBJ_FLAG_HIDDEN);
+          lv_obj_set_hidden(id(slide_outgoing_art), true);
+          lv_obj_set_hidden(id(slide_incoming_art), true);
           lv_img_set_src(id(incoming_art), id(fallback_playing_image));
           lv_img_set_zoom(id(incoming_art), LV_ZOOM_NONE);
           id(album_art_slide_active) = false;
@@ -5365,9 +5365,9 @@ script:
     then:
       - lambda: |-
           if (id(artist_art_valid) && !id(now_playing_art_mode)) {
-            lv_obj_clear_flag(id(artist_art_dot), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_hidden(id(artist_art_dot), false);
           } else {
-            lv_obj_add_flag(id(artist_art_dot), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_hidden(id(artist_art_dot), true);
           }
 
   - id: now_playing_show_artist_art
@@ -5388,8 +5388,8 @@ script:
           lv_obj_set_x(incoming, 0);
           lv_obj_set_y(outgoing, 0);
           lv_obj_set_y(incoming, -${screenheight});
-          lv_obj_clear_flag(outgoing, LV_OBJ_FLAG_HIDDEN);
-          lv_obj_clear_flag(incoming, LV_OBJ_FLAG_HIDDEN);
+          lv_obj_set_hidden(outgoing, false);
+          lv_obj_set_hidden(incoming, false);
 
           lv_anim_t current_slide;
           lv_anim_init(&current_slide);
@@ -5414,8 +5414,8 @@ script:
           id(refresh_artist_art_dot)->execute();
       - delay: 300ms
       - lambda: |-
-          lv_obj_add_flag(id(slide_outgoing_art), LV_OBJ_FLAG_HIDDEN);
-          lv_obj_add_flag(id(slide_incoming_art), LV_OBJ_FLAG_HIDDEN);
+          lv_obj_set_hidden(id(slide_outgoing_art), true);
+          lv_obj_set_hidden(id(slide_incoming_art), true);
           lv_img_set_src(id(incoming_art), id(artist_art)->get_lv_image_dsc());
           lv_img_set_zoom(id(incoming_art), LV_ZOOM_NONE);
 
@@ -5437,8 +5437,8 @@ script:
           lv_obj_set_x(incoming, 0);
           lv_obj_set_y(outgoing, 0);
           lv_obj_set_y(incoming, ${screenheight});
-          lv_obj_clear_flag(outgoing, LV_OBJ_FLAG_HIDDEN);
-          lv_obj_clear_flag(incoming, LV_OBJ_FLAG_HIDDEN);
+          lv_obj_set_hidden(outgoing, false);
+          lv_obj_set_hidden(incoming, false);
 
           lv_anim_t current_slide;
           lv_anim_init(&current_slide);
@@ -5463,8 +5463,8 @@ script:
           id(refresh_artist_art_dot)->execute();
       - delay: 300ms
       - lambda: |-
-          lv_obj_add_flag(id(slide_outgoing_art), LV_OBJ_FLAG_HIDDEN);
-          lv_obj_add_flag(id(slide_incoming_art), LV_OBJ_FLAG_HIDDEN);
+          lv_obj_set_hidden(id(slide_outgoing_art), true);
+          lv_obj_set_hidden(id(slide_incoming_art), true);
           lv_img_set_src(id(incoming_art), id(sendspin_album_art_valid) ? id(sendspin_album_art)->get_lv_image_dsc() : id(fallback_playing_image)->get_lv_image_dsc());
           lv_img_set_zoom(id(incoming_art), LV_ZOOM_NONE);
 
@@ -5532,13 +5532,13 @@ script:
           id(timer_seconds_remaining).publish_state(id(timer_seconds_left));
 
           if (!found || total <= 0) {
-            lv_obj_add_flag(id(timer_progress_arc), LV_OBJ_FLAG_HIDDEN);
-            lv_obj_add_flag(id(hourglass_canvas), LV_OBJ_FLAG_HIDDEN);
-            lv_obj_add_flag(id(idle_timer_block), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_hidden(id(timer_progress_arc), true);
+            lv_obj_set_hidden(id(hourglass_canvas), true);
+            lv_obj_set_hidden(id(idle_timer_block), true);
             id(cancel_timer_button_timeout)->stop();
-            lv_obj_add_flag(id(cancel_timer_button), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_hidden(id(cancel_timer_button), true);
             if (id(standby_background_enabled).state) {
-              lv_obj_clear_flag(id(standby_background_widget), LV_OBJ_FLAG_HIDDEN);
+              lv_obj_set_hidden(id(standby_background_widget), false);
               lv_obj_move_background(id(standby_background_widget));
             }
             return;
@@ -5551,11 +5551,11 @@ script:
           int arc_value = (int) lroundf(remain * 1000.0f);
           arc_value = std::max(0, std::min(1000, arc_value));
           lv_arc_set_value(id(timer_progress_arc), arc_value);
-          lv_obj_clear_flag(id(timer_progress_arc), LV_OBJ_FLAG_HIDDEN);
+          lv_obj_set_hidden(id(timer_progress_arc), false);
           lv_obj_move_foreground(id(timer_progress_arc));
 
           if (id(va_phase) != ${va_phase_idle}) {
-            lv_obj_add_flag(id(hourglass_canvas), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_hidden(id(hourglass_canvas), true);
           } else {
           lv_obj_t *canvas = id(hourglass_canvas);
           lv_canvas_fill_bg(canvas, lv_color_hex(0x000000), LV_OPA_TRANSP);
@@ -5662,7 +5662,7 @@ script:
           }
 
           lv_canvas_finish_layer(canvas, &layer);
-          lv_obj_clear_flag(id(hourglass_canvas), LV_OBJ_FLAG_HIDDEN);
+          lv_obj_set_hidden(id(hourglass_canvas), false);
           }
 
           char text[16];
@@ -5674,29 +5674,29 @@ script:
           lv_label_set_text(id(idle_timer_countdown), text);
 
           if (id(va_phase) == ${va_phase_idle}) {
-            lv_obj_add_flag(id(standby_background_widget), LV_OBJ_FLAG_HIDDEN);
-            lv_obj_add_flag(id(idle_center_block), LV_OBJ_FLAG_HIDDEN);
-            lv_obj_add_flag(id(photo_clock_pill), LV_OBJ_FLAG_HIDDEN);
-            lv_obj_add_flag(id(photo_clock_block), LV_OBJ_FLAG_HIDDEN);
-            lv_obj_add_flag(id(photo_clock_image_widget), LV_OBJ_FLAG_HIDDEN);
-            lv_obj_add_flag(id(analog_weather_icon), LV_OBJ_FLAG_HIDDEN);
-            lv_obj_add_flag(id(analog_weather_temp), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_hidden(id(standby_background_widget), true);
+            lv_obj_set_hidden(id(idle_center_block), true);
+            lv_obj_set_hidden(id(photo_clock_pill), true);
+            lv_obj_set_hidden(id(photo_clock_block), true);
+            lv_obj_set_hidden(id(photo_clock_image_widget), true);
+            lv_obj_set_hidden(id(analog_weather_icon), true);
+            lv_obj_set_hidden(id(analog_weather_temp), true);
             if (id(analog_clock_canvas_widget) != nullptr) {
-              lv_obj_add_flag(id(analog_clock_canvas_widget), LV_OBJ_FLAG_HIDDEN);
+              lv_obj_set_hidden(id(analog_clock_canvas_widget), true);
             }
             for (auto box : {id(room1_box), id(room2_box), id(room3_box), id(room4_box), id(room5_box), id(room6_box)}) {
-              lv_obj_add_flag(box, LV_OBJ_FLAG_HIDDEN);
+              lv_obj_set_hidden(box, true);
             }
-            lv_obj_add_flag(id(rooms_clock_label), LV_OBJ_FLAG_HIDDEN);
-            lv_obj_add_flag(id(rooms_date_label), LV_OBJ_FLAG_HIDDEN);
-            lv_obj_add_flag(id(cyber_time_label), LV_OBJ_FLAG_HIDDEN);
-            lv_obj_clear_flag(id(idle_timer_block), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_hidden(id(rooms_clock_label), true);
+            lv_obj_set_hidden(id(rooms_date_label), true);
+            lv_obj_set_hidden(id(cyber_time_label), true);
+            lv_obj_set_hidden(id(idle_timer_block), false);
             lv_obj_move_foreground(id(idle_timer_block));
             lv_obj_move_foreground(id(cancel_timer_button));
           } else {
-            lv_obj_add_flag(id(idle_timer_block), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_hidden(id(idle_timer_block), true);
             id(cancel_timer_button_timeout)->stop();
-            lv_obj_add_flag(id(cancel_timer_button), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_hidden(id(cancel_timer_button), true);
           }
       - if:
           condition:
@@ -6362,6 +6362,7 @@ lvgl:
             height: 270
             bg_opa: TRANSP
             border_opa: TRANSP
+            border_width: 0
             pad_all: 0
             scrollable: false
             clickable: false
@@ -6371,11 +6372,12 @@ lvgl:
                   id: clawd_icon
                   align: TOP_LEFT
                   x: 44
-                  y: 12
+                  y: 16
                   width: 48
                   height: 32
                   bg_opa: TRANSP
                   border_opa: TRANSP
+                  border_width: 0
                   pad_all: 0
                   scrollable: false
                   clickable: false
@@ -6399,6 +6401,7 @@ lvgl:
                   bg_color: 0x262624
                   bg_opa: COVER
                   border_opa: TRANSP
+                  border_width: 0
                   pad_all: 0
                   scrollable: false
                   clickable: false
@@ -6468,6 +6471,7 @@ lvgl:
                   bg_color: 0x262624
                   bg_opa: COVER
                   border_opa: TRANSP
+                  border_width: 0
                   pad_all: 0
                   scrollable: false
                   clickable: false
