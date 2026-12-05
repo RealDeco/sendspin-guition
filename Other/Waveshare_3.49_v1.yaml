@@ -6200,7 +6200,7 @@ touchscreen:
 
             ESP_LOGW("touchdbg", "on_release: start=(%d,%d) last=(%d,%d) dx=%d dy=%d elapsed=%u display=%dx%d va_phase=%d ui_phase=%d",
                      id(touch_start_x), id(touch_start_y), id(touch_last_x), id(touch_last_y),
-                     dx, dy, elapsed, id(main_display).get_width(), id(main_display).get_height(),
+                     dx, dy, (unsigned) elapsed, id(main_display).get_width(), id(main_display).get_height(),
                      id(va_phase), id(ui_phase));
 
             if (id(va_phase) != ${va_phase_idle} && id(touch_start_x) < zone2_end) {
@@ -6257,7 +6257,7 @@ touchscreen:
                     if (target_scroll < 0) target_scroll = 0;
                     if (target_scroll > max_scroll) target_scroll = max_scroll;
                     ESP_LOGW("ticker_scroll", "dy=%d cur=%d target=%d max=%d label_h=%d content_h=%d",
-                             dy, cur_scroll, target_scroll, max_scroll, label_h, content_h);
+                             (int) dy, (int) cur_scroll, (int) target_scroll, (int) max_scroll, (int) label_h, (int) content_h);
                     lv_obj_scroll_to_y(ticker_block, target_scroll, LV_ANIM_ON);
                   }
                 } else if (id(touch_start_x) < bar_start) {
