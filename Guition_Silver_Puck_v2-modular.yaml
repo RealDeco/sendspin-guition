@@ -63,6 +63,11 @@ substitutions:
 # Home Assistant weather entity.
   ha_weather_entity: weather.forecast_home
 
+  claude_session_usage_entity: "sensor.claude_usage_thomas_pro_session_limit_usage"
+  claude_session_reset_entity: "sensor.claude_usage_thomas_pro_session_reset_time"
+  claude_week_usage_entity: "sensor.claude_usage_thomas_pro_week_usage"
+  claude_week_reset_entity: "sensor.claude_usage_thomas_pro_weekly_reset_time"
+
   imagewidth:  "360"
   imageheight: "360"
 
@@ -93,6 +98,7 @@ substitutions:
   clock_style_mario: "4"
   clock_style_photo: "5"
   clock_style_cyber: "6"
+  clock_style_clawd: "7"
 
 esp32:
   variant: esp32s3
@@ -145,6 +151,7 @@ esphome:
             if (opt == "Mario") return ${clock_style_mario};
             if (opt == "Family Photo") return ${clock_style_photo};
             if (opt == "Cyberclock") return ${clock_style_cyber};
+            if (opt == "Clawdmeter") return ${clock_style_clawd};
             return ${clock_style_digital};
 
 logger:
@@ -217,6 +224,11 @@ interval:
       - script.execute: mario_clock_tick
 
 globals:
+  - id: clawd_icon_built
+    type: bool
+    restore_value: no
+    initial_value: "false"
+
   - id: pairing_overlay
     type: lv_obj_t*
     restore_value: no
@@ -245,6 +257,10 @@ globals:
     type: bool
     restore_value: false
     initial_value: 'false'
+  - id: album_art_buffer_has_track_art
+    type: bool
+    restore_value: no
+    initial_value: "false"
   - id: album_art_awaiting_swipe_art
     type: bool
     restore_value: false
@@ -683,6 +699,7 @@ image:
       - lambda: |-
           id(last_album_art_valid) = id(sendspin_album_art_valid);
           id(sendspin_album_art_valid) = true;
+          id(album_art_buffer_has_track_art) = true;
           id(album_art_awaiting_swipe_art) = false;
           id(confirmed_art_album_name) = id(sendspin_album).get_state();
       - if:
@@ -709,12 +726,14 @@ image:
           ESP_LOGI("album_art", "Album art cleared");
           id(last_album_art_valid) = id(sendspin_album_art_valid);
           id(sendspin_album_art_valid) = false;
+          id(album_art_buffer_has_track_art) = false;
       - script.execute: album_art_show_fallback
     on_image_error:
       - lambda: |-
           ESP_LOGI("album_art", "Album art error");
           id(last_album_art_valid) = id(sendspin_album_art_valid);
           id(sendspin_album_art_valid) = false;
+          id(album_art_buffer_has_track_art) = false;
       - script.execute: album_art_show_fallback
 
   - platform: sendspin
@@ -1485,6 +1504,7 @@ select:
       - Mario
       - Family Photo
       - Cyberclock
+      - Clawdmeter
     set_action:
       - script.execute:
           id: apply_clock_style
@@ -1495,6 +1515,7 @@ select:
             if (x == "Mario") return ${clock_style_mario};
             if (x == "Family Photo") return ${clock_style_photo};
             if (x == "Cyberclock") return ${clock_style_cyber};
+            if (x == "Clawdmeter") return ${clock_style_clawd};
             return ${clock_style_digital};
 
   - platform: template
@@ -2179,6 +2200,17 @@ binary_sensor:
       - script.execute: refresh_pulldown_states
 
 sensor:
+  - platform: homeassistant
+    id: claude_session_usage
+    entity_id: ${claude_session_usage_entity}
+    on_value:
+      - script.execute: clawd_refresh
+  - platform: homeassistant
+    id: claude_week_usage
+    entity_id: ${claude_week_usage_entity}
+    on_value:
+      - script.execute: clawd_refresh
+
   - platform: debug
     free:
       name: "SRAM Free Memory"
@@ -2266,6 +2298,17 @@ sensor:
     accuracy_decimals: 0
 
 text_sensor:
+  - platform: homeassistant
+    id: claude_session_reset
+    entity_id: ${claude_session_reset_entity}
+    on_value:
+      - script.execute: clawd_refresh
+  - platform: homeassistant
+    id: claude_week_reset
+    entity_id: ${claude_week_reset_entity}
+    on_value:
+      - script.execute: clawd_refresh
+
   - platform: sendspin
     id: sendspin_pairing_code
     name: "Sendspin Pairing Code"
@@ -2505,6 +2548,13 @@ text_sensor:
                 id: photo_clock_label
                 text: !lambda return x;
             - script.execute: photo_ampm_update
+      - if:
+          condition:
+            and:
+              - lvgl.page.is_showing: idle_page
+              - lambda: 'return id(clock_style_mode) == ${clock_style_clawd};'
+          then:
+            - script.execute: clawd_refresh
 
   - platform: template
     id: clock_date
@@ -2826,6 +2876,22 @@ font:
     size: 48
     glyphs: "ACEFGHIKLNOPRSTUVWXY "
 
+  - file:
+      type: gfonts
+      family: Source Serif 4
+      weight: 400
+    id: font_clawd_time
+    size: 44
+    glyphs: "0123456789:- "
+
+  - file:
+      type: gfonts
+      family: Figtree
+      weight: 600
+    id: font_clawd_pct
+    size: 36
+    glyphs: "0123456789%-"
+
 script:
   - id: show_pairing_code
     mode: restart
@@ -2920,6 +2986,7 @@ script:
     then:
       - lambda: |-
           id(clock_style_mode) = style_mode;
+          lv_obj_add_flag(id(clawd_block), LV_OBJ_FLAG_HIDDEN);
       - if:
           condition:
             lambda: 'return style_mode != ${clock_style_photo};'
@@ -3127,6 +3194,145 @@ script:
                                           - component.update: clock_date
                                           - component.update: weather_temp_big
                                           - component.update: weather_line
+
+      - if:
+          condition:
+            lambda: 'return style_mode == ${clock_style_clawd};'
+          then:
+            - script.execute: clawd_build_icon
+            - lambda: |-
+                lv_obj_add_flag(id(clock_label), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_add_flag(id(clock_ampm_label), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_add_flag(id(idle_center_block), LV_OBJ_FLAG_HIDDEN);
+                if (id(analog_clock_canvas_widget) != nullptr) {
+                  lv_obj_add_flag(id(analog_clock_canvas_widget), LV_OBJ_FLAG_HIDDEN);
+                }
+                lv_obj_add_flag(id(analog_weather_icon), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_add_flag(id(analog_weather_temp), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_add_flag(id(rooms_clock_label), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_add_flag(id(rooms_date_label), LV_OBJ_FLAG_HIDDEN);
+                for (auto box : {id(room1_box), id(room2_box), id(room3_box), id(room4_box), id(room5_box), id(room6_box)}) {
+                  lv_obj_add_flag(box, LV_OBJ_FLAG_HIDDEN);
+                }
+                lv_obj_add_flag(id(cyber_time_label), LV_OBJ_FLAG_HIDDEN);
+                lv_obj_clear_flag(id(clawd_block), LV_OBJ_FLAG_HIDDEN);
+            - script.execute: clawd_refresh
+
+  - id: clawd_build_icon
+    then:
+      - lambda: |-
+          if (id(clawd_icon_built)) return;
+          id(clawd_icon_built) = true;
+          static const char *const rows[] = {
+            "..XXXXXXXX..",
+            "..X.XXXX.X..",
+            "..X.XXXX.X..",
+            "XXXXXXXXXXXX",
+            "XXXXXXXXXXXX",
+            "..XXXXXXXX..",
+            "..X.X..X.X..",
+            "..X.X..X.X..",
+          };
+          const int cell = 4;
+          lv_obj_t *parent = id(clawd_icon);
+          for (int r = 0; r < 8; r++) {
+            int c = 0;
+            while (c < 12) {
+              if (rows[r][c] != 'X') { c++; continue; }
+              int start = c;
+              while (c < 12 && rows[r][c] == 'X') c++;
+              lv_obj_t *px = lv_obj_create(parent);
+              lv_obj_remove_style_all(px);
+              lv_obj_set_pos(px, start * cell, r * cell);
+              lv_obj_set_size(px, (c - start) * cell, cell);
+              lv_obj_set_style_bg_color(px, lv_color_hex(0xD97757), 0);
+              lv_obj_set_style_bg_opa(px, LV_OPA_COVER, 0);
+              lv_obj_remove_flag(px, LV_OBJ_FLAG_CLICKABLE);
+            }
+          }
+
+  - id: clawd_refresh
+    then:
+      - lambda: |-
+          if (id(clock_style_mode) != ${clock_style_clawd}) return;
+          auto set_text = [](lv_obj_t *label, const char *text) {
+            if (strcmp(lv_label_get_text(label), text) != 0) lv_label_set_text(label, text);
+          };
+          auto t = id(homeassistant_time).now();
+          char buf[32];
+          if (t.is_valid()) {
+            int h = t.hour;
+            if (id(clock_12h_format).state) {
+              h %= 12;
+              if (h == 0) h = 12;
+              snprintf(buf, sizeof(buf), "%d:%02d", h, t.minute);
+            } else {
+              snprintf(buf, sizeof(buf), "%02d:%02d", h, t.minute);
+            }
+          } else {
+            snprintf(buf, sizeof(buf), "--:--");
+          }
+          set_text(id(clawd_time_label), buf);
+
+          auto parse_iso = [](const std::string &s, int64_t &out) -> bool {
+            int y, mo, d, hh, mi, ss;
+            if (sscanf(s.c_str(), "%d-%d-%dT%d:%d:%d", &y, &mo, &d, &hh, &mi, &ss) != 6) return false;
+            int offset = 0;
+            size_t p = s.find_first_of("+-Z", 19);
+            if (p != std::string::npos && s[p] != 'Z') {
+              int oh = 0, om = 0;
+              if (sscanf(s.c_str() + p + 1, "%d:%d", &oh, &om) >= 1) {
+                offset = oh * 3600 + om * 60;
+                if (s[p] == '-') offset = -offset;
+              }
+            }
+            y -= mo <= 2;
+            const int era = (y >= 0 ? y : y - 399) / 400;
+            const int yoe = y - era * 400;
+            const int doy = (153 * (mo + (mo > 2 ? -3 : 9)) + 2) / 5 + d - 1;
+            const int doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+            const int64_t days = (int64_t) era * 146097 + doe - 719468;
+            out = days * 86400 + hh * 3600 + mi * 60 + ss - offset;
+            return true;
+          };
+
+          auto update_card = [&](lv_obj_t *pct, lv_obj_t *bar, lv_obj_t *reset, float usage, const std::string &reset_at) {
+            if (std::isnan(usage)) {
+              set_text(pct, "--%");
+              if (lv_bar_get_value(bar) != 0) lv_bar_set_value(bar, 0, LV_ANIM_OFF);
+            } else {
+              int v = (int) lroundf(usage);
+              snprintf(buf, sizeof(buf), "%d%%", v);
+              set_text(pct, buf);
+              v = v < 0 ? 0 : (v > 100 ? 100 : v);
+              if (lv_bar_get_value(bar) != v) lv_bar_set_value(bar, v, LV_ANIM_OFF);
+              lv_color_t color = lv_color_hex(v < 50 ? 0x7DB46C : (v < 80 ? 0xD97757 : 0xE5484D));
+              if (!lv_color_eq(lv_obj_get_style_bg_color(bar, LV_PART_INDICATOR), color)) {
+                lv_obj_set_style_bg_color(bar, color, LV_PART_INDICATOR);
+              }
+            }
+            int64_t reset_ts;
+            if (!t.is_valid() || !parse_iso(reset_at, reset_ts)) {
+              set_text(reset, "Resets in -");
+              return;
+            }
+            const int64_t left = reset_ts - (int64_t) t.timestamp;
+            if (left <= 0) {
+              set_text(reset, "Resetting...");
+              return;
+            }
+            const long mins = (long) ((left + 59) / 60);
+            const long dd = mins / 1440, hh = (mins % 1440) / 60, mm = mins % 60;
+            if (dd > 0) snprintf(buf, sizeof(buf), "Resets in %ldd %ldh", dd, hh);
+            else if (hh > 0) snprintf(buf, sizeof(buf), "Resets in %ldh %ldm", hh, mm);
+            else snprintf(buf, sizeof(buf), "Resets in %ldm", mm);
+            set_text(reset, buf);
+          };
+
+          update_card(id(clawd_session_pct), id(clawd_session_bar), id(clawd_session_reset),
+                      id(claude_session_usage).state, id(claude_session_reset).state);
+          update_card(id(clawd_week_pct), id(clawd_week_bar), id(clawd_week_reset),
+                      id(claude_week_usage).state, id(claude_week_reset).state);
 
   - id: rooms_grid_apply
     then:
@@ -5275,7 +5481,7 @@ script:
       - delay: 1200ms
       - if:
           condition:
-            lambda: 'return id(sendspin_title).state == id(pre_previous_swipe_title);'
+            lambda: 'return id(album_art_buffer_has_track_art) && id(sendspin_title).state == id(pre_previous_swipe_title);'
           then:
             - lambda: |-
                 id(sendspin_album_art_valid) = true;
@@ -6147,6 +6353,179 @@ lvgl:
                   text_align: CENTER
                   long_mode: WRAP
                   hidden: true
+
+        - obj:
+            id: clawd_block
+            align: TOP_MID
+            y: 32
+            width: 260
+            height: 270
+            bg_opa: TRANSP
+            border_opa: TRANSP
+            pad_all: 0
+            scrollable: false
+            clickable: false
+            hidden: true
+            widgets:
+              - obj:
+                  id: clawd_icon
+                  align: TOP_LEFT
+                  x: 44
+                  y: 12
+                  width: 48
+                  height: 32
+                  bg_opa: TRANSP
+                  border_opa: TRANSP
+                  pad_all: 0
+                  scrollable: false
+                  clickable: false
+
+              - label:
+                  id: clawd_time_label
+                  align: TOP_MID
+                  x: 26
+                  y: 0
+                  text: "--:--"
+                  text_color: 0xFFFFFF
+                  text_font: font_clawd_time
+
+              - obj:
+                  id: clawd_session_card
+                  align: TOP_MID
+                  y: 60
+                  width: 260
+                  height: 100
+                  radius: 16
+                  bg_color: 0x262624
+                  bg_opa: COVER
+                  border_opa: TRANSP
+                  pad_all: 0
+                  scrollable: false
+                  clickable: false
+                  widgets:
+                    - label:
+                        id: clawd_session_pct
+                        align: TOP_LEFT
+                        x: 14
+                        y: 4
+                        text: "--%"
+                        text_color: 0xFFFFFF
+                        text_font: font_clawd_pct
+
+                    - obj:
+                        align: TOP_RIGHT
+                        x: -12
+                        y: 12
+                        width: 84
+                        height: 28
+                        radius: 14
+                        bg_color: 0x3A3A38
+                        bg_opa: COVER
+                        border_opa: TRANSP
+                        pad_all: 0
+                        scrollable: false
+                        clickable: false
+                        widgets:
+                          - label:
+                              align: CENTER
+                              text: "Session"
+                              text_color: 0xE8E6DC
+                              text_font: font_playlist
+
+                    - bar:
+                        id: clawd_session_bar
+                        align: TOP_MID
+                        y: 54
+                        width: 232
+                        height: 10
+                        min_value: 0
+                        max_value: 100
+                        value: 0
+                        radius: 5
+                        bg_color: 0x3A3A38
+                        bg_opa: COVER
+                        indicator:
+                          radius: 5
+                          bg_color: 0x7DB46C
+                          bg_opa: COVER
+
+                    - label:
+                        id: clawd_session_reset
+                        align: TOP_LEFT
+                        x: 14
+                        y: 70
+                        text: "Resets in -"
+                        text_color: 0xB0AEA5
+                        text_font: font_playlist
+
+              - obj:
+                  id: clawd_week_card
+                  align: TOP_MID
+                  y: 170
+                  width: 260
+                  height: 100
+                  radius: 16
+                  bg_color: 0x262624
+                  bg_opa: COVER
+                  border_opa: TRANSP
+                  pad_all: 0
+                  scrollable: false
+                  clickable: false
+                  widgets:
+                    - label:
+                        id: clawd_week_pct
+                        align: TOP_LEFT
+                        x: 14
+                        y: 4
+                        text: "--%"
+                        text_color: 0xFFFFFF
+                        text_font: font_clawd_pct
+
+                    - obj:
+                        align: TOP_RIGHT
+                        x: -12
+                        y: 12
+                        width: 84
+                        height: 28
+                        radius: 14
+                        bg_color: 0x3A3A38
+                        bg_opa: COVER
+                        border_opa: TRANSP
+                        pad_all: 0
+                        scrollable: false
+                        clickable: false
+                        widgets:
+                          - label:
+                              align: CENTER
+                              text: "Weekly"
+                              text_color: 0xE8E6DC
+                              text_font: font_playlist
+
+                    - bar:
+                        id: clawd_week_bar
+                        align: TOP_MID
+                        y: 54
+                        width: 232
+                        height: 10
+                        min_value: 0
+                        max_value: 100
+                        value: 0
+                        radius: 5
+                        bg_color: 0x3A3A38
+                        bg_opa: COVER
+                        indicator:
+                          radius: 5
+                          bg_color: 0x7DB46C
+                          bg_opa: COVER
+
+                    - label:
+                        id: clawd_week_reset
+                        align: TOP_LEFT
+                        x: 14
+                        y: 70
+                        text: "Resets in -"
+                        text_color: 0xB0AEA5
+                        text_font: font_playlist
 
         - label:
             id: rooms_clock_label
