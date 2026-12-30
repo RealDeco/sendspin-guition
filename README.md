@@ -241,7 +241,7 @@ With relays:
 
 ---
 
-## Guition 5.0" (ESP32-S31-JC8048F550)
+## Guition 5.0" (ESP32-S31-JC8048F550) and 4.3" (ESP32-S31-JC8048F543C)
 
 Next generation S31 screen from Guition, on this display i use the USB port with a USB sound card to get audio out to the amplifier/active speakers and also for external mic for the VA, this works VERY well playing music at 24bit + very responsive VA. the internal audio uses es8389 which is not supported by esphome yet but it doesn't matter since we are using USB.
 
@@ -267,6 +267,7 @@ depending on which soundcard/dongle you have/buy you might need adaptors like th
 ### Where to buy
 
 [https://www.aliexpress.com/item/1005013636756551.html](https://www.aliexpress.com/item/1005013636756551.html)
+[https://www.aliexpress.com/item/1005013727148254.html](https://www.aliexpress.com/item/1005013727148254.html)
 
 ---
 
